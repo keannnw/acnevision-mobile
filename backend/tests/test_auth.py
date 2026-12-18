@@ -3,11 +3,13 @@ from types import SimpleNamespace
 
 from cryptography.hazmat.primitives.asymmetric import ec
 import jwt
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from app.core.config import get_settings
 from app.main import app
+from app.models.scan_db import scan_repository
 from app.models.supabase_users import user_repository
 
 
@@ -120,6 +122,7 @@ def test_hs256_access_token_is_rejected(monkeypatch, supabase_settings):
 def test_me_and_profile_updates_use_supabase_profile(monkeypatch, supabase_settings):
     current = profile()
     monkeypatch.setattr(user_repository, "get_by_id", lambda user_id: current)
+    monkeypatch.setattr(user_repository, "mark_seen", lambda user_id: None)
 
     def update(user_id, **fields):
         return {**current, **fields}
@@ -164,6 +167,7 @@ def test_me_accepts_es256_token_from_supabase_jwks(monkeypatch, supabase_setting
         lambda url, timeout: jwks_urls.append(url) or jwks_client,
     )
     monkeypatch.setattr(user_repository, "get_by_id", lambda user_id: profile(user_id))
+    monkeypatch.setattr(user_repository, "mark_seen", lambda user_id: None)
 
     response = client.get(
         "/api/v1/me",
@@ -259,8 +263,9 @@ def test_admin_user_listing_uses_profile_role_and_blocks_regular_users(
     monkeypatch.setattr(
         user_repository,
         "list_all",
-        lambda page, page_size: ([profile(role="user")], 1),
+        lambda **kwargs: ([profile(role="user")], 1),
     )
+    monkeypatch.setattr(scan_repository, "admin_user_scan_counts", lambda user_ids: {})
 
     denied = client.get(
         "/api/v1/admin/users",
@@ -274,6 +279,215 @@ def test_admin_user_listing_uses_profile_role_and_blocks_regular_users(
     )
     assert allowed.status_code == 200
     assert allowed.json()["total"] == 1
+
+
+def test_admin_user_filters_and_scan_counts_are_returned(monkeypatch, supabase_settings):
+    admin_id = "admin-id"
+    target_id = "user-id"
+    monkeypatch.setattr(
+        user_repository,
+        "get_by_id",
+        lambda user_id: profile(user_id, role="admin" if user_id == admin_id else "user"),
+    )
+    calls = {}
+
+    def list_all(**kwargs):
+        calls.update(kwargs)
+        return ([profile(target_id)], 1)
+
+    monkeypatch.setattr(user_repository, "list_all", list_all)
+    monkeypatch.setattr(
+        scan_repository,
+        "admin_user_scan_counts",
+        lambda user_ids: {target_id: 3},
+    )
+    response = client.get(
+        "/api/v1/admin/users",
+        params={"search": "test@example.com", "status": "active", "role": "user"},
+        headers={"Authorization": f"Bearer {token(admin_id)}"},
+    )
+
+    assert response.status_code == 200
+    assert calls["search"] == "test@example.com"
+    assert calls["status_filter"] == "active"
+    assert calls["role_filter"] == "user"
+    assert response.json()["items"][0]["saved_scans"] == 3
+    assert response.json()["items"][0]["last_seen_at"] is None
+
+
+def test_admin_update_is_atomic_audited_and_cannot_change_self(monkeypatch, supabase_settings):
+    admin_id = "admin-id"
+    target_id = "user-id"
+    monkeypatch.setattr(
+        user_repository,
+        "get_by_id",
+        lambda user_id: profile(user_id, role="admin" if user_id == admin_id else "user"),
+    )
+    calls = []
+
+    def admin_update(**kwargs):
+        calls.append(kwargs)
+        return profile(target_id, role=kwargs["role"], status=kwargs["status_value"])
+
+    monkeypatch.setattr(user_repository, "admin_update", admin_update)
+    headers = {"Authorization": f"Bearer {token(admin_id)}"}
+    response = client.patch(
+        f"/api/v1/admin/users/{target_id}",
+        headers=headers,
+        json={"role": "admin", "status": "suspended"},
+    )
+
+    assert response.status_code == 200
+    assert calls[0]["admin_id"] == admin_id
+    assert calls[0]["role"] == "admin"
+    assert calls[0]["status_value"] == "suspended"
+
+    response = client.patch(
+        f"/api/v1/admin/users/{admin_id}",
+        headers=headers,
+        json={"status": "suspended"},
+    )
+    assert response.status_code == 403
+    assert len(calls) == 1
+
+
+def test_admin_audit_endpoint_returns_persisted_contract(monkeypatch, supabase_settings):
+    admin_id = "admin-id"
+    monkeypatch.setattr(
+        user_repository,
+        "get_by_id",
+        lambda user_id: profile(user_id, role="admin"),
+    )
+    monkeypatch.setattr(
+        user_repository,
+        "list_admin_audit_logs",
+        lambda page, page_size: (
+            [{
+                "id": 8,
+                "admin_email": "admin@example.com",
+                "action": "user.suspend",
+                "target_email": "user@example.com",
+                "details": {"from": "active", "to": "suspended"},
+                "created_at": "2026-12-18T10:00:00+00:00",
+            }],
+            1,
+        ),
+    )
+
+    response = client.get(
+        "/api/v1/admin/audit-logs",
+        headers={"Authorization": f"Bearer {token(admin_id)}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["items"][0]["action"] == "user.suspend"
+    assert response.json()["items"][0]["target_email"] == "user@example.com"
+    assert response.json()["total"] == 1
+
+
+def test_admin_user_repository_builds_filtered_postgrest_query(monkeypatch):
+    captured = {}
+    response = httpx.Response(
+        200,
+        json=[],
+        headers={"content-range": "0-0/0"},
+    )
+
+    def request(method, **kwargs):
+        captured.update(kwargs)
+        return response
+
+    monkeypatch.setattr(user_repository, "_request", request)
+    users, total = user_repository.list_all(
+        page=2,
+        page_size=20,
+        search='alice_%@"',
+        status_filter="active",
+        role_filter="user",
+    )
+
+    assert users == []
+    assert total == 0
+    assert captured["params"]["offset"] == "20"
+    assert captured["params"]["status"] == "eq.active"
+    assert captured["params"]["role"] == "eq.user"
+    assert captured["params"]["or"] == r'(email.ilike."*alice\_\%@\"*",full_name.ilike."*alice\_\%@\"*")'
+
+
+def test_admin_user_repository_uses_atomic_audit_rpc(monkeypatch):
+    captured = {}
+    response = httpx.Response(200, json=[])
+
+    def request(method, **kwargs):
+        captured.update(kwargs)
+        return response
+
+    monkeypatch.setattr(user_repository, "_request", request)
+    result = user_repository.admin_update(
+        admin_id="admin-id",
+        admin_email="admin@example.com",
+        user_id="target-id",
+        role="admin",
+        status_value="suspended",
+    )
+
+    assert result is None
+    assert captured["resource"] == "rpc/admin_update_user"
+    assert captured["payload"]["p_admin_email"] == "admin@example.com"
+    assert captured["payload"]["p_role"] == "admin"
+    assert captured["payload"]["p_status"] == "suspended"
+
+
+def test_admin_usage_stats_passes_date_range_and_rejects_reversed_dates(
+    monkeypatch, supabase_settings
+):
+    admin_id = "admin-id"
+    monkeypatch.setattr(
+        user_repository,
+        "get_by_id",
+        lambda user_id: profile(user_id, role="admin"),
+    )
+    calls = []
+
+    def usage_stats(from_date, to_date, granularity):
+        calls.append((from_date, to_date, granularity))
+        return {"totals": {}, "series": []}
+
+    monkeypatch.setattr(scan_repository, "admin_usage_stats", usage_stats)
+    headers = {"Authorization": f"Bearer {token(admin_id)}"}
+    response = client.get(
+        "/api/v1/admin/stats/usage",
+        params={"from": "2026-12-01", "to": "2026-12-18", "granularity": "week"},
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    assert calls == [("2026-12-01", "2026-12-18", "week")]
+
+    response = client.get(
+        "/api/v1/admin/stats/usage",
+        params={"from": "2026-12-18", "to": "2026-12-01"},
+        headers=headers,
+    )
+    assert response.status_code == 400
+
+
+def test_model_admin_stats_reports_uncollected_telemetry(monkeypatch, supabase_settings):
+    admin_id = "admin-id"
+    monkeypatch.setattr(
+        user_repository,
+        "get_by_id",
+        lambda user_id: profile(user_id, role="admin"),
+    )
+    monkeypatch.setattr("app.routers.users.get_classifier", lambda: None)
+
+    response = client.get(
+        "/api/v1/admin/stats/model",
+        headers={"Authorization": f"Bearer {token(admin_id)}"},
+    )
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "MODEL_TELEMETRY_UNAVAILABLE"
 
 
 def test_suspended_profile_cannot_use_protected_routes(monkeypatch, supabase_settings):
