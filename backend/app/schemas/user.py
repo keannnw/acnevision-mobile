@@ -71,3 +71,31 @@ class PaginatedUsersResponse(BaseModel):
     page_size: int
     total: int
 
+
+class AdminUserResponse(UserResponse):
+    last_seen_at: Optional[str] = None
+    saved_scans: int = 0
+
+
+class PaginatedAdminUsersResponse(BaseModel):
+    items: List[AdminUserResponse]
+    page: int
+    page_size: int
+    total: int
+
+
+class AdminAuditLogResponse(BaseModel):
+    id: int
+    admin_email: str
+    action: str
+    target_email: Optional[str] = None
+    details: Dict[str, Any]
+    created_at: str
+
+
+class PaginatedAdminAuditLogsResponse(BaseModel):
+    items: List[AdminAuditLogResponse]
+    page: int
+    page_size: int
+    total: int
+
