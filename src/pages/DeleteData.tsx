@@ -3,17 +3,23 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Info } from 'lucide-react';
 import { useAuth } from '../store/auth';
 import { useScan } from '../store/scan';
+import { ApiRequestError } from '@acnevision/shared';
 import { api } from '../lib/runtime';
+import { errMessage } from '../lib/errors';
 import { clearLocalScanPhotos } from '../lib/localScanPhotos';
+import { ErrorBox, Modal } from '../components/ui';
 
 export default function DeleteData() {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const resetScanStore = useScan((s) => s.reset);
 
   const [scanCount, setScanCount] = useState(0);
   const [deleting, setDeleting] = useState(false);
-  const [deletedDone, setDeletedDone] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [confirmAccountModal, setConfirmAccountModal] = useState(false);
+  const [deletedMode, setDeletedMode] = useState<'data' | 'account' | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!user) return;
@@ -23,41 +29,84 @@ export default function DeleteData() {
       .catch(() => {});
   }, [user]);
 
+  const purgeUserData = async () => {
+    if (!user) return;
+    const scans = await api.listScans(1, 50).catch(() => ({ items: [] }));
+    await Promise.all(scans.items.map((s) => api.deleteScan(s.scan_id).catch(() => {})));
+    const convs = await api.listConversations(1).catch(() => ({ items: [] }));
+    await Promise.all(convs.items.map((c) => api.deleteConversation(c.conversation_id).catch(() => {})));
+    clearLocalScanPhotos(user.id);
+  };
+
   const handleDeleteAll = async () => {
     setDeleting(true);
+    setError(null);
     try {
-      if (user) {
-        const scans = await api.listScans(1, 50).catch(() => ({ items: [] }));
-        await Promise.all(scans.items.map((s) => api.deleteScan(s.scan_id).catch(() => {})));
-        const convs = await api.listConversations(1).catch(() => ({ items: [] }));
-        await Promise.all(convs.items.map((c) => api.deleteConversation(c.conversation_id).catch(() => {})));
-        clearLocalScanPhotos(user.id);
-      }
+      await purgeUserData();
       resetScanStore();
-      setDeletedDone(true);
+      setDeletedMode('data');
+    } catch (err) {
+      setError(errMessage(err, 'Gagal menghapus semua data.'));
     } finally {
       setDeleting(false);
     }
   };
 
+  const handleDeleteAccount = async () => {
+    if (!user) return;
+    setDeletingAccount(true);
+    setError(null);
+    try {
+      await api.deleteAccount();
+      clearLocalScanPhotos(user.id);
+      resetScanStore();
+      await logout().catch(() => {});
+      setConfirmAccountModal(false);
+      setDeletedMode('account');
+    } catch (err) {
+      setConfirmAccountModal(false);
+      if (err instanceof ApiRequestError && (err.status === 404 || err.status === 405 || err.status === 501)) {
+        setError(
+          'Endpoint penghapusan akun permanen (DELETE /api/v1/me) belum diaktifkan di server backend. Seluruh data pindai dan percakapan tetap dapat dihapus lewat tombol "Ya, hapus semua data".',
+        );
+      } else {
+        setError(errMessage(err, 'Gagal menghapus akun secara permanen.'));
+      }
+    } finally {
+      setDeletingAccount(false);
+    }
+  };
+
   // Completion View matching Screenshot 2026-11-28 181104.png
-  if (deletedDone) {
+  if (deletedMode) {
     return (
       <div className="flex-1 flex flex-col justify-between bg-white p-5">
         <div className="flex-1 flex flex-col items-center justify-center">
           <div className="w-full rounded-[24px] bg-[#C04646] text-white py-14 px-6 text-center shadow-lg">
             <h1 className="text-3xl font-extrabold tracking-wide leading-snug text-white">
-              SEMUA DATA
-              <br />
-              TELAH DI
-              <br />
-              HAPUS
+              {deletedMode === 'account' ? (
+                <>
+                  AKUN &amp; DATA
+                  <br />
+                  TELAH DI
+                  <br />
+                  HAPUS
+                </>
+              ) : (
+                <>
+                  SEMUA DATA
+                  <br />
+                  TELAH DI
+                  <br />
+                  HAPUS
+                </>
+              )}
             </h1>
           </div>
         </div>
 
         <button
-          onClick={() => navigate(user ? '/dashboard' : '/', { replace: true })}
+          onClick={() => navigate(deletedMode === 'data' && user ? '/dashboard' : '/', { replace: true })}
           className="w-full bg-[#EEF4FF] hover:bg-blue-100/80 text-[#2563EB] font-semibold text-sm py-3.5 rounded-2xl transition-colors"
         >
           Kembali ke beranda
@@ -78,8 +127,10 @@ export default function DeleteData() {
           >
             <ArrowLeft className="w-5 h-5 stroke-[2.2]" />
           </button>
-          <h1 className="text-[17px] font-bold text-slate-900">Hapus data</h1>
+          <h1 className="text-[17px] font-bold text-slate-900">Hapus data &amp; akun</h1>
         </div>
+
+        {error && <ErrorBox message={error} />}
 
         {/* Red Warning Card */}
         <div className="bg-[#FEE2E2]/65 rounded-[24px] p-5 space-y-2.5 border border-red-200/60">
@@ -100,12 +151,12 @@ export default function DeleteData() {
           <ul className="text-xs text-slate-600 space-y-1.5 list-disc list-inside">
             <li>Semua foto yang kamu setujui untuk disimpan</li>
             <li>{scanCount} hasil analisis dan riwayat pemindaian</li>
-            <li>Catatan serta data perbandingan</li>
+            <li>Riwayat percakapan konsultasi serta data perbandingan</li>
           </ul>
         </div>
 
         <p className="text-xs text-slate-500 leading-relaxed px-0.5">
-          Akun dan pengingat pindai tetap ada. Kamu bisa memulai riwayat baru kapan saja.
+          Tombol merah hanya menghapus riwayat data sehingga akun tetap bisa dipakai. Jika ingin menutup profil sepenuhnya, pilih opsi hapus akun permanen di bawah.
         </p>
       </div>
 
@@ -113,20 +164,59 @@ export default function DeleteData() {
       <div className="px-5 pb-6 space-y-2.5">
         <button
           onClick={() => navigate('/profile')}
-          disabled={deleting}
-          className="w-full bg-[#EEF4FF] hover:bg-blue-100/80 text-[#2563EB] font-semibold text-sm py-3.5 rounded-2xl transition-colors"
+          disabled={deleting || deletingAccount}
+          className="w-full bg-[#EEF4FF] hover:bg-blue-100/80 text-[#2563EB] font-semibold text-sm py-3.5 rounded-2xl transition-colors disabled:opacity-60"
         >
           Batal, pertahankan data
         </button>
 
         <button
           onClick={handleDeleteAll}
-          disabled={deleting}
+          disabled={deleting || deletingAccount}
           className="w-full bg-[#C04646] hover:bg-red-700 active:scale-[0.99] text-white font-semibold text-sm py-3.5 rounded-2xl shadow-lg shadow-red-500/20 transition-all disabled:opacity-60"
         >
           {deleting ? 'Menghapus data...' : 'Ya, hapus semua data'}
         </button>
+
+        {user && (
+          <button
+            type="button"
+            onClick={() => setConfirmAccountModal(true)}
+            disabled={deleting || deletingAccount}
+            className="w-full border border-red-200 text-red-700 hover:bg-red-50 font-semibold text-xs py-3 rounded-2xl transition-colors disabled:opacity-60"
+          >
+            Hapus akun secara permanen
+          </button>
+        )}
       </div>
+
+      {confirmAccountModal && (
+        <Modal title="Hapus akun permanen?" onClose={() => !deletingAccount && setConfirmAccountModal(false)}>
+          <div className="space-y-4">
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Seluruh riwayat pemindaian, foto lokal, percakapan AI, serta akun <span className="font-semibold text-slate-900">{user?.email}</span> akan dihapus permanen dan kamu akan langsung keluar dari aplikasi.
+            </p>
+            <div className="flex gap-2.5">
+              <button
+                type="button"
+                disabled={deletingAccount}
+                onClick={() => setConfirmAccountModal(false)}
+                className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs py-3 rounded-xl transition-colors"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={deletingAccount}
+                onClick={handleDeleteAccount}
+                className="flex-1 bg-[#C04646] hover:bg-red-700 text-white font-semibold text-xs py-3 rounded-xl transition-colors disabled:opacity-60"
+              >
+                {deletingAccount ? 'Menghapus...' : 'Ya, hapus akun'}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

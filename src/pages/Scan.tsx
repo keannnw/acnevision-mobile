@@ -781,6 +781,7 @@ export default function Scan() {
             key={camKey}
             ref={webcamRef}
             audio={false}
+            playsInline
             screenshotFormat="image/jpeg"
             videoConstraints={{
               facingMode,

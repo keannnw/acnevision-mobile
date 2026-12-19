@@ -122,9 +122,9 @@ export function CameraDeniedView({ onBack, onRetryCamera, onPickGallery, onGoHom
         <div className="space-y-2 px-1">
           <h3 className="text-sm font-bold text-slate-900">Aktifkan lewat pengaturan</h3>
           <ol className="text-xs text-slate-500 space-y-1.5 list-decimal list-inside">
-            <li>Buka Pengaturan perangkat.</li>
-            <li>Pilih AcneVision AI &rarr; Izin.</li>
-            <li>Aktifkan izin Kamera.</li>
+            <li>Buka Pengaturan perangkat (atau ikon aA / kamera di bilah alamat Safari jika lewat browser).</li>
+            <li>Pilih AcneVision AI (atau Pengaturan Situs Web) &rarr; Izin.</li>
+            <li>Aktifkan izin Kamera, lalu muat ulang halaman.</li>
           </ol>
         </div>
 

@@ -29,6 +29,7 @@ export interface AcneApi {
 
   getMe(): Promise<Me>;
   updateMe(patch: { full_name: string }): Promise<Me>;
+  deleteAccount(): Promise<void>;
   getMyStats(): Promise<UserStats>;
 
   adminUsage(range: DateRange): Promise<UsageStats>;

@@ -7,6 +7,7 @@ import { useAuth } from '../store/auth';
 import { useUi } from '../store/ui';
 import { useSettings } from '../store/settings';
 import { Modal } from '../components/ui';
+import { IosInstallHint } from '../components/mobile/IosInstallHint';
 
 export default function Profile() {
   const { user, setUser, logout } = useAuth();
@@ -200,7 +201,7 @@ export default function Profile() {
             to="/profile/delete-data"
             className="w-full flex items-center justify-between text-xs py-1 text-red-600 font-semibold"
           >
-            <span>Hapus semua data</span>
+            <span>Hapus data &amp; akun</span>
             <ChevronRight className="w-4 h-4 text-red-400" />
           </Link>
 
@@ -208,6 +209,8 @@ export default function Profile() {
             Foto tidak disimpan tanpa persetujuanmu. Kamu bisa menghapusnya kapan saja.
           </p>
         </div>
+
+        <IosInstallHint />
       </div>
 
       {/* Footer */}

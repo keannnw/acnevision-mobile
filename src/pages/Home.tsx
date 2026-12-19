@@ -2,6 +2,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Sparkles, ScanFace, TrendingUp, MessageSquare, ShieldCheck } from 'lucide-react';
 import heroineImg from '../assets/images/heroine.png';
 import { MobileHeader } from '../components/mobile/MobileHeader';
+import { IosInstallHint } from '../components/mobile/IosInstallHint';
 
 export default function Home() {
   const navigate = useNavigate();
@@ -86,6 +87,8 @@ export default function Home() {
 
       {/* Bottom CTA & Disclaimer */}
       <div className="px-5 pb-6 space-y-3 pt-2">
+        <IosInstallHint />
+
         <Link
           to="/scan"
           className="w-full bg-[#2563EB] hover:bg-blue-700 active:scale-[0.99] text-white font-semibold text-[15px] py-3.5 rounded-2xl flex items-center justify-center gap-2 shadow-lg shadow-blue-500/25 transition-all"

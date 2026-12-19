@@ -472,6 +472,14 @@ export function createMockBackend(): { api: AcneApi; auth: MockAuth } {
       save(K.users, users);
       return asMe(u);
     },
+    async deleteAccount() {
+      const user = requireUser();
+      await sleep(300);
+      save(K.scans, scans().filter((s) => s.user_id !== user.id));
+      save(K.convs, convs().filter((c) => c.user_id !== user.id));
+      save(K.users, getUsers().filter((u) => u.id !== user.id));
+      auth.logout();
+    },
 
     async adminUsage(range) {
       requireAdmin();

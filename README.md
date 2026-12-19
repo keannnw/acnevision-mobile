@@ -141,10 +141,14 @@ Aplikasi web dapat diakses melalui browser di `http://localhost:5173/`.
 
 ---
 
-## Menjalankan di Android Studio & Perangkat Fisik
+## Menjalankan di Android Studio, iOS (Xcode / CI), & Safari PWA
 
-Proyek ini telah dikonfigurasi menggunakan **Capacitor** dengan `appId: com.acnevision.mobile` dan izin hardware kamera pada `android/app/src/main/AndroidManifest.xml`.
+Proyek ini telah dikonfigurasi menggunakan **Capacitor** dengan `appId: com.acnevision.mobile`:
+- **Android (`android/`):** Izin kamera/galeri pada `android/app/src/main/AndroidManifest.xml`.
+- **iOS (`ios/`):** Izin kamera/galeri (`NSCameraUsageDescription`, `NSPhotoLibraryUsageDescription`, `NSPhotoLibraryAddUsageDescription`), `ITSAppUsesNonExemptEncryption=false`, dan custom URL scheme `com.acnevision.mobile` pada `ios/App/App/Info.plist`.
+- **Web & Safari iOS PWA (`public/manifest.webmanifest` & `vercel.json`):** Dapat di-deploy sebagai aplikasi web HTTPS agar pengguna iPhone/iPad bisa memasangnya via **Safari → Bagikan → Tambah ke Layar Utama** tanpa perlu Mac.
 
+### Android (Android Studio & Perangkat Fisik)
 1. **Build aset produksi & sinkronisasi ke folder `android/`:**
    ```bash
    npm run build
@@ -161,6 +165,15 @@ Proyek ini telah dikonfigurasi menggunakan **Capacitor** dengan `appId: com.acne
    - Pilih perangkat pada toolbar Android Studio, lalu klik **Run (▶)** atau tekan `Shift + F10`.
    - Varian **debug** mengizinkan koneksi HTTP ke backend lokal. Jangan gunakan konfigurasi ini untuk rilis; arahkan build release ke backend HTTPS.
 
+### iOS (Xcode di macOS / GitHub Actions macOS Runner)
+1. **Build & sinkronisasi aset web ke folder `ios/`** *(bisa dijalankan di Windows maupun macOS)*:
+   ```bash
+   npm run ios:sync
+   ```
+2. **Build native iOS (membutuhkan macOS + Xcode):**
+   - Jika menggunakan Mac: jalankan `npm run ios` untuk membuka `ios/App/App.xcodeproj` di Xcode.
+   - Jika mengembangkan di Windows tanpa Mac: workflow [`.github/workflows/ios-build.yml`](.github/workflows/ios-build.yml) memverifikasi kompilasi rilis Xcode di runner `macos-latest`. Untuk distribusi resmi ke **TestFlight / App Store**, siapkan **Apple Developer Program** (signing `.ipa` via Xcode Cloud / GitHub Actions / Codemagic), backend **HTTPS** publik, konfigurasi **Sign in with Apple** di Supabase Auth, dan endpoint **`DELETE /api/v1/me`** pada backend.
+
 ---
 
 ## Skrip & Pengujian
@@ -173,9 +186,12 @@ Perintah yang tersedia pada [`package.json`](package.json):
 | `npm run build` | Mengecek tipe TypeScript (`tsc --noEmit`) dan membuat bundle produksi ke `dist/`. |
 | `npm run typecheck` | Menjalankan pemeriksaan tipe TypeScript saja. |
 | `npm test` | Menjalankan seluruh unit test menggunakan Vitest. |
-| `npm run cap:sync` | Menyinkronkan hasil build `dist/` ke proyek native Android. |
+| `npm run cap:sync` | Menyinkronkan hasil build `dist/` ke proyek native Android dan iOS. |
+| `npm run cap:sync:ios` | Menyinkronkan hasil build `dist/` khusus ke proyek native iOS. |
 | `npm run cap:open` | Membuka proyek `android/` di Android Studio. |
 | `npm run android` | Menjalankan `npm run build`, `cap sync android`, dan `cap open android`. |
+| `npm run ios:sync` | Menjalankan `npm run build` dan `cap sync ios`. |
+| `npm run ios` | Menjalankan `npm run build`, `cap sync ios`, dan `cap open ios` (di macOS). |
 
 Untuk memverifikasi seluruh unit test frontend (mencakup helper panduan wajah, deteksi cahaya, pemotongan gambar, aturan kronologis perbandingan foto, format tanggal aktual, dan manajemen cache):
 ```bash

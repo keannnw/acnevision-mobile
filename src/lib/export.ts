@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf';
 import { COPY, SEVERITY_META, SEVERITY_ORDER, type AnalyzeResponse, type DetectResponse } from '@acnevision/shared';
+import { isIosPlatform } from './platform';
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -41,10 +42,50 @@ export async function renderAnnotatedCanvas(src: string, analysis: AnalyzeRespon
   return c;
 }
 
-function download(url: string, filename: string) {
+function triggerBrowserDownload(url: string, filename: string, openInNewTab = false) {
   const a = document.createElement('a');
-  a.href = url; a.download = filename;
-  document.body.appendChild(a); a.click(); a.remove();
+  a.href = url;
+  if (openInNewTab) {
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+  } else {
+    a.download = filename;
+  }
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+function canvasToBlob(canvas: HTMLCanvasElement, mimeType: string): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (blob) resolve(blob);
+      else reject(new Error('Gagal membuat file gambar.'));
+    }, mimeType);
+  });
+}
+
+/**
+ * Deliver a generated Blob cleanly across Android/desktop browsers and iOS Safari/WKWebView.
+ * Uses Web Share API (files) on iOS when supported so users can save directly to Files/Photos.
+ */
+export async function deliverExportBlob(blob: Blob, filename: string, shareTitle: string): Promise<void> {
+  const ios = isIosPlatform();
+  if (ios && typeof File !== 'undefined' && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    try {
+      const file = new File([blob], filename, { type: blob.type || 'application/octet-stream' });
+      if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: shareTitle });
+        return;
+      }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') return;
+    }
+  }
+
+  const url = URL.createObjectURL(blob);
+  triggerBrowserDownload(url, filename, ios);
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 /** Guest detection image: neutral boxes numbered 1..n plus a footer strip with the count. No classification. */
@@ -62,7 +103,8 @@ export async function downloadDetectionPng(src: string, detection: DetectRespons
   g.fillStyle = '#EFF6FF'; g.fillRect(0, H, W, footer);
   g.fillStyle = '#1E40AF'; g.textAlign = 'left';
   g.fillText(`${detection.summary.total_lesions} ${COPY.detectResult.countUnit} · ${COPY.appName}`, font, H + footer / 2);
-  download(c.toDataURL('image/png'), 'acnevision-deteksi.png');
+  const blob = await canvasToBlob(c, 'image/png');
+  await deliverExportBlob(blob, 'acnevision-deteksi.png', 'Hasil Deteksi AcneVision AI');
 }
 
 export async function downloadPdf(src: string, analysis: AnalyzeResponse) {
@@ -97,5 +139,6 @@ export async function downloadPdf(src: string, analysis: AnalyzeResponse) {
   y += imgH + 10;
   doc.setFontSize(9); doc.setTextColor(185, 28, 28);
   doc.text(doc.splitTextToSize(COPY.disclaimer, 180), 15, y);
-  doc.save('acnevision-ringkasan.pdf');
+  const pdfBlob = doc.output('blob');
+  await deliverExportBlob(pdfBlob, 'acnevision-ringkasan.pdf', 'Ringkasan Analisis AcneVision AI');
 }

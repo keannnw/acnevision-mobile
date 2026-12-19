@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { ApiRequestError, type Me } from '@acnevision/shared';
 import { api, mock, supabase } from '../lib/runtime';
+import { getOAuthRedirectUrl } from '../lib/platform';
 import { useScan } from './scan';
 
 interface AuthState {
@@ -10,6 +11,7 @@ interface AuthState {
   login: (email: string, password: string) => Promise<Me>;
   register: (email: string, password: string, fullName: string) => Promise<Me | null>;
   loginWithGoogle: () => Promise<void>;
+  loginWithApple: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   updatePassword: (newPassword: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -18,6 +20,15 @@ interface AuthState {
 
 function authError(message: string, code = 'UNAUTHORIZED') {
   return new ApiRequestError(code, message);
+}
+
+async function signInWithOAuthProvider(provider: 'google' | 'apple', unavailableMessage: string) {
+  if (!supabase) throw authError(unavailableMessage, 'INTERNAL_ERROR');
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider,
+    options: { redirectTo: getOAuthRedirectUrl() },
+  });
+  if (error) throw authError(error.message, 'INTERNAL_ERROR');
 }
 
 export const useAuth = create<AuthState>((set) => ({
@@ -69,7 +80,7 @@ export const useAuth = create<AuthState>((set) => ({
       password,
       options: {
         data: { full_name: fullName },
-        emailRedirectTo: `${window.location.origin}/login`,
+        emailRedirectTo: getOAuthRedirectUrl('/login'),
       },
     });
     if (error) throw authError(error.message, 'VALIDATION_ERROR');
@@ -80,15 +91,17 @@ export const useAuth = create<AuthState>((set) => ({
   },
 
   async loginWithGoogle() {
-    if (!supabase) throw authError('Login Google belum tersedia saat ini.', 'INTERNAL_ERROR');
-    const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } });
-    if (error) throw authError(error.message, 'INTERNAL_ERROR');
+    await signInWithOAuthProvider('google', 'Login Google belum tersedia saat ini.');
+  },
+
+  async loginWithApple() {
+    await signInWithOAuthProvider('apple', 'Sign in with Apple belum tersedia saat ini.');
   },
 
   async resetPassword(email) {
     if (mock) return; // demo: pretend an email was sent
     if (!supabase) throw authError('Supabase belum dikonfigurasi.', 'INTERNAL_ERROR');
-    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/update-password` });
+    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: getOAuthRedirectUrl('/update-password') });
     if (error) throw authError(error.message, 'INTERNAL_ERROR');
   },
 

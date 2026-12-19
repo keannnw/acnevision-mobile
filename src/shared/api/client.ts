@@ -106,6 +106,7 @@ export function createApiClient({ baseURL, getToken }: ApiClientOptions): AcneAp
 
     getMe: () => call(() => http.get('/me')),
     updateMe: (patch) => call(() => http.patch('/me', patch)),
+    deleteAccount: () => call(() => http.delete('/me')),
     async getMyStats() {
       const raw = await call(() => http.get('/me/stats'));
       return normalizeUserStats(raw);
