@@ -45,15 +45,15 @@ Aplikasi mobile untuk pemindaian wajah, deteksi dini kondisi jerawat, perbanding
 
 ### 1. Client-Side Face Landmarker (`@mediapipe/tasks-vision`)
 - Menggunakan model **MediaPipe Face Landmarker** yang di-host secara lokal pada `public/mediapipe/` (`face_landmarker.task` & modul WASM), sehingga pelacakan wajah berjalan langsung di perangkat tanpa mengirimkan *video stream* mentah ke server pihak ketiga.
-- Konfigurasi `minFaceDetectionConfidence: 0.3`, `minFacePresenceConfidence: 0.3`, dan `minTrackingConfidence: 0.3` diterapkan pada [`src/lib/faceLandmarker.ts`](src/lib/faceLandmarker.ts) agar pelacakan tetap stabil untuk pose wajah lurus, **kepala miring (*roll*)**, maupun **menoleh menyamping (*yaw* hingga ±60°, *pitch* ±40°)**.
+- Konfigurasi `minFaceDetectionConfidence: 0.3`, `minFacePresenceConfidence: 0.3`, dan `minTrackingConfidence: 0.3` diterapkan pada [`src/features/scan/lib/faceLandmarker.ts`](src/features/scan/lib/faceLandmarker.ts) agar pelacakan tetap stabil untuk pose wajah lurus, **kepala miring (*roll*)**, maupun **menoleh menyamping (*yaw* hingga ±60°, *pitch* ±40°)**.
 
 ### 2. Strict Alignment Gate & Optimasi Rendering Kamera
-- **Aturan Wajib Pas di Garis (`src/lib/faceGuide.ts`)**: Tombol potret dikunci (`disabled`) sebelum seluruh kondisi terpenuhi: wajah terdeteksi, ukuran dahi–dagu proporsional terhadap lingkaran oval (`checkPositionInOval`), orientasi kepala dalam batas toleransi (`checkGaze`), dan pencahayaan memadai (`checkLighting`).
+- **Aturan Wajib Pas di Garis (`src/features/scan/lib/faceGuide.ts`)**: Tombol potret dikunci (`disabled`) sebelum seluruh kondisi terpenuhi: wajah terdeteksi, ukuran dahi–dagu proporsional terhadap lingkaran oval (`checkPositionInOval`), orientasi kepala dalam batas toleransi (`checkGaze`), dan pencahayaan memadai (`checkLighting`).
 - **Performa Preview 60fps**: Pengukuran DOM memakai `ResizeObserver` untuk menghindari *layout reflow* berulang, inferensi MediaPipe hanya dijalankan saat ada frame video baru (`video.currentTime` berubah), dan kotak deteksi dirender pada elemen `<canvas>` overlay terpisah dengan *Exponential Moving Average* (EMA) smoothing.
-- **Capture Bersih (`src/lib/capture.ts`)**: `frameToBlob` mengambil frame langsung dari elemen `<video>` kamera dengan batas dimensi opsional (`maxDimension: 1280`) sehingga hasil potret bebas dari garis panduan/overlay UI.
+- **Capture Bersih (`src/features/scan/lib/capture.ts`)**: `frameToBlob` mengambil frame langsung dari elemen `<video>` kamera dengan batas dimensi opsional (`maxDimension: 1280`) sehingga hasil potret bebas dari garis panduan/overlay UI.
 
 ### 3. Integrasi API & Mode Mock Offline
-- Melalui [`src/lib/runtime.ts`](src/lib/runtime.ts), aplikasi mendukung dua mode lewat variabel lingkungan `.env`:
+- Melalui [`src/shared/lib/runtime.ts`](src/shared/lib/runtime.ts), aplikasi mendukung dua mode lewat variabel lingkungan `.env`:
   - `VITE_USE_MOCK=true`: Menggunakan backend tiruan di browser (`localStorage` + simulasi respons) agar frontend tetap bisa dikembangkan dan diuji tanpa server backend aktif.
   - `VITE_USE_MOCK=false`: Menghubungkan seluruh request REST API (`POST /detect`, `POST /analyze`, `/scans`, `/chat`, `/me`, `/admin`) ke server FastAPI melalui Axios.
 
@@ -81,14 +81,9 @@ acnevision-mobile/
 ├── design/                   # Referensi desain layar UI
 ├── public/mediapipe/         # Model & file WASM MediaPipe Face Landmarker (self-hosted)
 ├── src/
-│   ├── assets/               # Aset gambar statis
-│   ├── components/           # Komponen reusable, Layout, navigasi mobile, & izin kamera
-│   ├── lib/                  # Utilitas inti (faceGuide, faceLandmarker, capture, compare, dateTime)
-│   ├── pages/                # Halaman aplikasi (Home, Dashboard, Scan, Preview, Crop, Consent, Analyzing, DetectResult, Compare, History, Chat, Profile, DeleteData, Auth, admin/)
-│   ├── shared/               # API client, tipe TypeScript, konstanta, & mock offline
-│   ├── store/                # State global Zustand (auth, scan, settings, ui)
-│   ├── App.tsx               # Konfigurasi routing aplikasi
-│   └── main.tsx              # Entry point React
+│   ├── app/                  # Shell aplikasi, routing, layout global, dan UI primitives
+│   ├── features/             # Modul berdasarkan fitur (auth, home, dashboard, scan, analysis, history, compare, chat, profile, admin)
+│   └── shared/               # API client, aset, konstanta, tipe, store, dan utilitas lintas fitur
 ├── backend/                  # Layanan FastAPI terpisah (lihat backend/README.md)
 ├── capacitor.config.ts       # Konfigurasi Capacitor Android
 ├── package.json              # Daftar dependensi & skrip npm
@@ -145,7 +140,7 @@ Aplikasi web dapat diakses melalui browser di `http://localhost:5173/`.
 
 Proyek ini telah dikonfigurasi menggunakan **Capacitor** dengan `appId: com.acnevision.mobile`:
 - **Android (`android/`):** Izin kamera/galeri pada `android/app/src/main/AndroidManifest.xml`.
-- **iOS (`ios/`):** Izin kamera/galeri (`NSCameraUsageDescription`, `NSPhotoLibraryUsageDescription`, `NSPhotoLibraryAddUsageDescription`), `ITSAppUsesNonExemptEncryption=false`, dan custom URL scheme `com.acnevision.mobile` pada `ios/App/App/Info.plist`.
+- **iOS (`ios/`):** Izin kamera/galeri (`NSCameraUsageDescription`, `NSPhotoLibraryUsageDescription`, `NSPhotoLibraryAddUsageDescription`) dan `ITSAppUsesNonExemptEncryption=false` pada `ios/App/App/Info.plist`.
 - **Web & Safari iOS PWA (`public/manifest.webmanifest` & `vercel.json`):** Dapat di-deploy sebagai aplikasi web HTTPS agar pengguna iPhone/iPad bisa memasangnya via **Safari → Bagikan → Tambah ke Layar Utama** tanpa perlu Mac.
 
 ### Android (Android Studio & Perangkat Fisik)
@@ -172,7 +167,7 @@ Proyek ini telah dikonfigurasi menggunakan **Capacitor** dengan `appId: com.acne
    ```
 2. **Build native iOS (membutuhkan macOS + Xcode):**
    - Jika menggunakan Mac: jalankan `npm run ios` untuk membuka `ios/App/App.xcodeproj` di Xcode.
-   - Jika mengembangkan di Windows tanpa Mac: workflow [`.github/workflows/ios-build.yml`](.github/workflows/ios-build.yml) memverifikasi kompilasi rilis Xcode di runner `macos-latest`. Untuk distribusi resmi ke **TestFlight / App Store**, siapkan **Apple Developer Program** (signing `.ipa` via Xcode Cloud / GitHub Actions / Codemagic), backend **HTTPS** publik, konfigurasi **Sign in with Apple** di Supabase Auth, dan endpoint **`DELETE /api/v1/me`** pada backend.
+   - Jika mengembangkan di Windows tanpa Mac: workflow [`.github/workflows/ios-build.yml`](.github/workflows/ios-build.yml) memverifikasi kompilasi rilis Xcode di runner `macos-latest`. Untuk distribusi resmi ke **TestFlight / App Store**, siapkan **Apple Developer Program** (signing `.ipa` via Xcode Cloud / GitHub Actions / Codemagic), backend **HTTPS** publik, dan endpoint **`DELETE /api/v1/me`** pada backend.
 
 ---
 
