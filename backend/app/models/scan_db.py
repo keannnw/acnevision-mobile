@@ -287,6 +287,57 @@ class ScanRepository:
                 },
             ) from exc
 
+    def admin_user_scan_counts(self, user_ids: List[str]) -> Dict[str, int]:
+        if not user_ids:
+            return {}
+        response = self._request(
+            "POST",
+            resource="rpc/get_admin_user_scan_counts",
+            payload={"p_user_ids": user_ids},
+            prefer="",
+        )
+        rows = self._rows(response)
+        try:
+            return {str(row["user_id"]): int(row["saved_scans"]) for row in rows}
+        except (KeyError, TypeError, ValueError) as exc:
+            logger.exception("Supabase admin scan counts returned invalid data.")
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail={
+                    "error": {
+                        "code": "SUPABASE_SCAN_INVALID_RESPONSE",
+                        "message": "Respons jumlah scan pengguna dari Supabase tidak valid.",
+                    }
+                },
+            ) from exc
+
+    def admin_usage_stats(
+        self, from_date: str, to_date: str, granularity: str
+    ) -> Dict[str, Any]:
+        response = self._request(
+            "POST",
+            resource="rpc/get_admin_usage_stats",
+            payload={
+                "p_from": from_date,
+                "p_to": to_date,
+                "p_granularity": granularity,
+            },
+            prefer="",
+        )
+        rows = self._rows(response)
+        if len(rows) != 1 or not isinstance(rows[0].get("stats"), dict):
+            logger.error("Supabase admin usage statistics returned an unexpected shape.")
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail={
+                    "error": {
+                        "code": "SUPABASE_SCAN_INVALID_RESPONSE",
+                        "message": "Respons statistik penggunaan dari Supabase tidak valid.",
+                    }
+                },
+            )
+        return rows[0]["stats"]
+
     @staticmethod
     def _row_to_dict(row: Dict[str, Any]) -> Dict[str, Any]:
         result = dict(row)

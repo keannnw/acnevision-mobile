@@ -1,4 +1,5 @@
 """Supabase-backed user profile repository."""
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
@@ -14,7 +15,7 @@ settings = get_settings()
 class SupabaseUserRepository:
     """Reads and updates profiles through Supabase PostgREST using server credentials."""
 
-    def _url(self) -> str:
+    def _url(self, resource: str = "profiles") -> str:
         if not settings.SUPABASE_URL or not settings.supabase_server_key:
             logger.error("Supabase profile storage is not configured.")
             raise HTTPException(
@@ -26,7 +27,7 @@ class SupabaseUserRepository:
                     }
                 },
             )
-        return f"{settings.SUPABASE_URL.rstrip('/')}/rest/v1/profiles"
+        return f"{settings.SUPABASE_URL.rstrip('/')}/rest/v1/{resource}"
 
     def _headers(self, prefer: str = "return=representation") -> Dict[str, str]:
         server_key = settings.supabase_server_key
@@ -41,6 +42,7 @@ class SupabaseUserRepository:
         self,
         method: str,
         *,
+        resource: str = "profiles",
         params: Optional[Dict[str, str]] = None,
         payload: Optional[Dict[str, Any]] = None,
         prefer: str = "return=representation",
@@ -48,7 +50,7 @@ class SupabaseUserRepository:
         try:
             response = httpx.request(
                 method,
-                self._url(),
+                self._url(resource),
                 headers=self._headers(prefer),
                 params=params,
                 json=payload,
@@ -116,16 +118,48 @@ class SupabaseUserRepository:
         rows = self._rows(response)
         return rows[0] if rows else None
 
-    def list_all(self, page: int = 1, page_size: int = 20) -> Tuple[List[Dict[str, Any]], int]:
+    def mark_seen(self, user_id: str) -> None:
+        self._request(
+            "PATCH",
+            params={"id": f"eq.{user_id}"},
+            payload={"last_seen_at": datetime.now(timezone.utc).isoformat()},
+            prefer="",
+        )
+
+    def list_all(
+        self,
+        page: int = 1,
+        page_size: int = 20,
+        search: Optional[str] = None,
+        status_filter: Optional[str] = None,
+        role_filter: Optional[str] = None,
+    ) -> Tuple[List[Dict[str, Any]], int]:
         offset = (page - 1) * page_size
+        params = {
+            "select": "id,email,full_name,avatar_url,role,status,created_at,last_seen_at",
+            "order": "created_at.desc",
+            "limit": str(page_size),
+            "offset": str(offset),
+        }
+        if search and search.strip():
+            escaped_search = (
+                search.strip()
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+                .replace('"', '\\"')
+            )
+            params["or"] = (
+                f'(email.ilike."*{escaped_search}*",'
+                f'full_name.ilike."*{escaped_search}*")'
+            )
+        if status_filter:
+            params["status"] = f"eq.{status_filter}"
+        if role_filter:
+            params["role"] = f"eq.{role_filter}"
         response = self._request(
             "GET",
-            params={
-                "select": "*",
-                "order": "created_at.desc",
-                "limit": str(page_size),
-                "offset": str(offset),
-            },
+            params=params,
             prefer="count=exact",
         )
         rows = self._rows(response)
@@ -139,6 +173,62 @@ class SupabaseUserRepository:
                     "error": {
                         "code": "SUPABASE_COUNT_MISSING",
                         "message": "Supabase tidak mengembalikan jumlah pengguna.",
+                    }
+                },
+            )
+        return rows, int(total_value)
+
+    def admin_update(
+        self,
+        *,
+        admin_id: str,
+        admin_email: str,
+        user_id: str,
+        role: Optional[str] = None,
+        status_value: Optional[str] = None,
+        full_name: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
+        response = self._request(
+            "POST",
+            resource="rpc/admin_update_user",
+            payload={
+                "p_admin_id": admin_id,
+                "p_admin_email": admin_email,
+                "p_user_id": user_id,
+                "p_role": role,
+                "p_status": status_value,
+                "p_full_name": full_name,
+            },
+        )
+        rows = self._rows(response)
+        return rows[0] if rows else None
+
+    def list_admin_audit_logs(
+        self, page: int = 1, page_size: int = 20
+    ) -> Tuple[List[Dict[str, Any]], int]:
+        offset = (page - 1) * page_size
+        response = self._request(
+            "GET",
+            resource="admin_audit_logs",
+            params={
+                "select": "id,admin_email,action,target_email,details,created_at",
+                "order": "created_at.desc,id.desc",
+                "limit": str(page_size),
+                "offset": str(offset),
+            },
+            prefer="count=exact",
+        )
+        rows = self._rows(response)
+        content_range = response.headers.get("content-range", "")
+        total_value = content_range.rsplit("/", 1)[-1] if "/" in content_range else ""
+        if not total_value.isdigit():
+            logger.error("Supabase audit log list omitted its exact row count.")
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail={
+                    "error": {
+                        "code": "SUPABASE_COUNT_MISSING",
+                        "message": "Supabase tidak mengembalikan jumlah audit log.",
                     }
                 },
             )
