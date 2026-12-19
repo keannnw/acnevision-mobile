@@ -9,8 +9,8 @@ import {
   normalizeScanListResponse,
   normalizeTrendResponse,
   normalizeUserStats,
-} from '../../lib/scanNormalize';
-import { removeLocalScanPhoto } from '../../lib/localScanPhotos';
+} from '../../features/analysis/lib/scanNormalize';
+import { removeLocalScanPhoto } from '../../features/history/lib/localScanPhotos';
 
 type AuthConfig = InternalAxiosRequestConfig & { skipAuth?: boolean };
 

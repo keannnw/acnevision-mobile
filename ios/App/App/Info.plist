@@ -74,16 +74,5 @@
 	<string>AcneVision AI membutuhkan izin untuk menyimpan ringkasan atau gambar hasil analisis ke perangkat Anda.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
-	<key>CFBundleURLTypes</key>
-	<array>
-		<dict>
-			<key>CFBundleURLName</key>
-			<string>com.acnevision.mobile</string>
-			<key>CFBundleURLSchemes</key>
-			<array>
-				<string>com.acnevision.mobile</string>
-			</array>
-		</dict>
-	</array>
 </dict>
 </plist>

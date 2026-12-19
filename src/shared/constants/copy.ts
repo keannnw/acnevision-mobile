@@ -610,9 +610,6 @@ export const COPY = {
     confirmTitle: 'Cek email kamu',
     confirmText: 'Kami mengirim tautan konfirmasi ke',
     confirmAction: 'Ke halaman masuk',
-    orDivider: 'atau',
-    google: 'Lanjutkan dengan Google',
-    apple: 'Lanjutkan dengan Apple',
     reset: {
       title: 'Atur ulang kata sandi',
       lead: 'Masukkan emailmu. Kami kirim tautan untuk membuat kata sandi baru.',

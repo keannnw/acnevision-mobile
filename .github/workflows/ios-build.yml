@@ -42,7 +42,6 @@ jobs:
           VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://api.acnevision.example/api/v1' }}
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || '' }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || '' }}
-          VITE_OAUTH_REDIRECT_URL: ${{ vars.VITE_OAUTH_REDIRECT_URL || '' }}
         run: npm run build
 
       - name: Sync Capacitor iOS assets
