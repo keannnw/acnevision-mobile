@@ -221,6 +221,33 @@ In `d:\git\acnevision-mobile`:
    ```
 The mobile app must be able to reach the configured backend URL. `localhost` works only when the browser and backend are on the same machine; for an APK, configure a reachable HTTPS backend URL.
 
+### Temporary HTTPS with Cloudflare Quick Tunnel
+
+Docker Compose starts a Quick Tunnel alongside the backend. From `backend/`,
+run:
+
+```bash
+docker compose up --build -d
+docker compose logs -f cloudflared
+```
+
+Wait for `cloudflared` to print a `https://<random-name>.trycloudflare.com`
+URL. Use that URL in the frontend configuration, including the API prefix:
+
+```env
+VITE_USE_MOCK=false
+VITE_API_BASE_URL=https://<random-name>.trycloudflare.com/api/v1
+```
+
+Restart/rebuild the frontend after changing its Vite environment. The tunnel
+URL is temporary and can change when the tunnel container restarts; retrieve
+the new URL from its logs and update the frontend. Quick Tunnels are for
+development/testing, not production. This makes the backend publicly reachable
+while the tunnel is running. The backend's local port is bound to `127.0.0.1`
+so it is not separately exposed to the network. For a browser-hosted frontend,
+also allow its origin in `CORS_ORIGINS`; the native Capacitor origin is already
+included in the Compose configuration.
+
 ## Model configuration and Supabase scan history
 
 `/api/v1/detect` and `/api/v1/analyze` run the configured local model weights.
