@@ -7,6 +7,10 @@ const config: CapacitorConfig = {
   server: {
     androidScheme: 'https',
   },
+  android: {
+    // Required for local HTTP API testing from the HTTPS Capacitor WebView.
+    allowMixedContent: true,
+  },
   ios: {
     contentInset: 'never',
   },
