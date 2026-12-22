@@ -185,6 +185,17 @@ class ScanRepository:
         rows = self._rows(response)
         return self._row_to_dict(rows[0]) if rows else None
 
+    def delete_by_id(self, scan_id: str, user_id: str) -> bool:
+        response = self._request(
+            "DELETE",
+            params={
+                "id": f"eq.{scan_id}",
+                "user_id": f"eq.{user_id}",
+            },
+            prefer="return=representation",
+        )
+        return bool(self._rows(response))
+
     def get_by_detection_id(self, detection_id: str, user_id: str) -> Optional[Dict[str, Any]]:
         response = self._request(
             "GET",

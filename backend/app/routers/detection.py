@@ -592,6 +592,25 @@ async def get_scan(
     return scan
 
 
+@router.delete(
+    "/scans/{scan_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Hapus satu scan milik pengguna",
+)
+async def delete_scan(
+    scan_id: str,
+    user: Dict[str, Any] = Depends(verify_supabase_jwt),
+) -> Response:
+    user_id: str = user.get("sub", "")
+    deleted = await run_in_threadpool(scan_repository.delete_by_id, scan_id, user_id)
+    if not deleted:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"error": {"code": "NOT_FOUND", "message": "Scan tidak ditemukan."}},
+        )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 # ---------------------------------------------------------------------------
 # B7 — GET /admin/model-stats — Statistik model dari server model /health
 # ---------------------------------------------------------------------------
