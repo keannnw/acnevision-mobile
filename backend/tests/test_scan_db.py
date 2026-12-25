@@ -86,3 +86,45 @@ def test_scan_access_fails_explicitly_without_supabase(monkeypatch):
     assert exc_info.value.status_code == 503
     assert exc_info.value.detail["error"]["code"] == "SUPABASE_NOT_CONFIGURED"
     request.assert_not_called()
+
+
+def test_delete_by_id_sends_scoped_delete_to_supabase(configured_supabase):
+    response = httpx.Response(200, json=[{"id": "scan-123"}])
+    with patch("app.models.scan_db.httpx.request", return_value=response) as request:
+        deleted = ScanRepository().delete_by_id("scan-123", "user-123")
+
+    assert deleted is True
+    args, kwargs = request.call_args
+    assert args == ("DELETE", "https://project.example/rest/v1/scans")
+    assert kwargs["params"] == {
+        "id": "eq.scan-123",
+        "user_id": "eq.user-123",
+        "select": "id",
+    }
+
+
+def test_delete_all_by_user_sends_user_scoped_delete_to_supabase(configured_supabase):
+    response = httpx.Response(200, json=[{"id": "scan-1"}, {"id": "scan-2"}])
+    with patch("app.models.scan_db.httpx.request", return_value=response) as request:
+        deleted_count = ScanRepository().delete_all_by_user("user-123")
+
+    assert deleted_count == 2
+    args, kwargs = request.call_args
+    assert args == ("DELETE", "https://project.example/rest/v1/scans")
+    assert kwargs["params"] == {
+        "user_id": "eq.user-123",
+        "select": "id",
+    }
+
+
+def test_delete_permission_denied_surfaces_clear_error(configured_supabase):
+    response = httpx.Response(
+        403,
+        json={"code": "42501", "message": "permission denied for table scans"},
+    )
+    with patch("app.models.scan_db.httpx.request", return_value=response):
+        with pytest.raises(HTTPException) as exc_info:
+            ScanRepository().delete_by_id("scan-123", "user-123")
+
+    assert exc_info.value.status_code == 502
+    assert exc_info.value.detail["error"]["code"] == "SUPABASE_PERMISSION_DENIED"

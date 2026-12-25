@@ -189,8 +189,14 @@ CREATE POLICY "Users can insert their own scans"
     TO authenticated
     WITH CHECK (auth.uid() = user_id);
 
-GRANT SELECT, INSERT ON public.scans TO authenticated;
-GRANT SELECT, INSERT ON public.scans TO service_role;
+DROP POLICY IF EXISTS "Users can delete their own scans" ON public.scans;
+CREATE POLICY "Users can delete their own scans"
+    ON public.scans FOR DELETE
+    TO authenticated
+    USING (auth.uid() = user_id);
+
+GRANT SELECT, INSERT, DELETE ON public.scans TO authenticated;
+GRANT ALL ON public.scans TO service_role;
 
 CREATE OR REPLACE FUNCTION public.get_admin_user_scan_counts(p_user_ids uuid[])
 RETURNS TABLE(user_id uuid, saved_scans bigint)

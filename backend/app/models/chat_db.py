@@ -340,5 +340,15 @@ class ChatRepository:
             prefer="return=minimal",
         )
 
+    def delete_all_conversations(self, user_id: str) -> None:
+        self._request(
+            "DELETE",
+            "chat_conversations",
+            params={
+                "user_id": f"eq.{user_id}",
+            },
+            prefer="return=minimal",
+        )
+
 
 chat_repository = ChatRepository()

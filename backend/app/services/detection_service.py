@@ -1,11 +1,13 @@
 """
 Detection service for internal frame processing using the local inference engine.
 """
+import time
 from typing import Any, Dict
 from io import BytesIO
 from PIL import Image
 
 from app.core.logger import logger
+from app.core.model_telemetry import model_telemetry
 from app.models.detection_model import inference_engine
 
 
@@ -17,7 +19,25 @@ class DetectionService:
         except Exception as e:
             raise ValueError(f"Gambar tidak valid: {e}")
 
-        result = inference_engine.predict(img)
+        started = time.perf_counter()
+        try:
+            result = inference_engine.predict(img)
+        except Exception:
+            elapsed_ms = (time.perf_counter() - started) * 1000.0
+            model_telemetry.record(
+                endpoint="stream",
+                detection_ms=elapsed_ms,
+                total_ms=elapsed_ms,
+                is_error=True,
+            )
+            raise
+        detection_ms_float = (time.perf_counter() - started) * 1000.0
+        model_telemetry.record(
+            endpoint="stream",
+            detection_ms=detection_ms_float,
+            total_ms=detection_ms_float,
+            lesion_count=result.get("count", 0),
+        )
 
         # Bungkus ke objek sederhana yang cocok dengan field yang diakses stream_service
         class _Resp:
@@ -53,7 +73,7 @@ class DetectionService:
         resp.lesions = lesions
 
         class _Timing:
-            detection = 0
+            detection = round(detection_ms_float, 2)
 
         resp.timing_ms = _Timing()
         return resp

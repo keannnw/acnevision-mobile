@@ -6,6 +6,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from app.core.config import get_settings
 from app.core.dependencies import get_current_user
+from app.core.model_telemetry import model_telemetry
 from app.core.rate_limit import apply_rate_limit
 from app.models.classification_model import get_classifier
 from app.schemas.classification import ClassifyResponse, Classification, ModelInfoEntry
@@ -64,8 +65,27 @@ async def classify(
         )
 
     started = time.perf_counter()
-    result = await run_in_threadpool(classifier.predict, decoded_image)
-    classification_ms = int((time.perf_counter() - started) * 1000)
+    try:
+        result = await run_in_threadpool(classifier.predict, decoded_image)
+    except Exception:
+        elapsed_ms = (time.perf_counter() - started) * 1000.0
+        model_telemetry.record(
+            endpoint="classify",
+            classification_ms=elapsed_ms,
+            total_ms=elapsed_ms,
+            is_error=True,
+        )
+        raise
+    classification_ms_float = (time.perf_counter() - started) * 1000.0
+    classification_ms = int(classification_ms_float)
+    model_telemetry.record(
+        endpoint="classify",
+        classification_ms=classification_ms_float,
+        total_ms=classification_ms_float,
+        severity=result.severity,
+        confidence=result.confidence,
+        is_low_confidence=result.is_low_confidence,
+    )
 
     gradcam = None
     if include_gradcam:

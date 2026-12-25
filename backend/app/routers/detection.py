@@ -25,6 +25,7 @@ from urllib.parse import urlparse
 
 from app.core.config import get_settings
 from app.core.logger import logger
+from app.core.model_telemetry import model_telemetry
 from app.core.dependencies import get_current_user, get_optional_user
 from app.core.rate_limit import apply_rate_limit, client_ip
 from app.models.classification_model import get_classifier
@@ -213,6 +214,13 @@ async def detect(
             use_sahi=settings.MODEL_USE_SAHI and mode == "capture",
         )
     except ModelUnavailableError as exc:
+        elapsed_ms = (time.perf_counter() - started) * 1000.0
+        model_telemetry.record(
+            endpoint="detect",
+            detection_ms=elapsed_ms,
+            total_ms=elapsed_ms,
+            is_error=True,
+        )
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={
@@ -222,9 +230,25 @@ async def detect(
                 }
             },
         ) from exc
-    detection_ms = int((time.perf_counter() - started) * 1000)
+    except Exception:
+        elapsed_ms = (time.perf_counter() - started) * 1000.0
+        model_telemetry.record(
+            endpoint="detect",
+            detection_ms=elapsed_ms,
+            total_ms=elapsed_ms,
+            is_error=True,
+        )
+        raise
+    detection_ms_float = (time.perf_counter() - started) * 1000.0
+    detection_ms = int(detection_ms_float)
 
     total_lesions = prediction["count"]
+    model_telemetry.record(
+        endpoint="detect",
+        detection_ms=detection_ms_float,
+        total_ms=detection_ms_float,
+        lesion_count=total_lesions,
+    )
     is_guest = user is None
     result = {
         "detection_id": str(uuid.uuid4()),
@@ -353,6 +377,13 @@ async def analyze(
             use_sahi=settings.MODEL_USE_SAHI,
         )
     except ModelUnavailableError as exc:
+        elapsed_ms = (time.perf_counter() - started) * 1000.0
+        model_telemetry.record(
+            endpoint="analyze",
+            detection_ms=elapsed_ms,
+            total_ms=elapsed_ms,
+            is_error=True,
+        )
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={
@@ -362,7 +393,17 @@ async def analyze(
                 }
             },
         ) from exc
-    detection_ms = int((time.perf_counter() - detection_started) * 1000)
+    except Exception:
+        elapsed_ms = (time.perf_counter() - started) * 1000.0
+        model_telemetry.record(
+            endpoint="analyze",
+            detection_ms=elapsed_ms,
+            total_ms=elapsed_ms,
+            is_error=True,
+        )
+        raise
+    detection_ms_float = (time.perf_counter() - detection_started) * 1000.0
+    detection_ms = int(detection_ms_float)
 
     lesions = [
         {
@@ -381,10 +422,25 @@ async def analyze(
     classification_result = None
     gradcam = None
     classification_ms = None
+    classification_ms_float = None
     if lesions:
         classification_started = time.perf_counter()
-        classification_result = await run_in_threadpool(classifier.predict, decoded_image)
-        classification_ms = int((time.perf_counter() - classification_started) * 1000)
+        try:
+            classification_result = await run_in_threadpool(classifier.predict, decoded_image)
+        except Exception:
+            cls_elapsed = (time.perf_counter() - classification_started) * 1000.0
+            total_elapsed = (time.perf_counter() - started) * 1000.0
+            model_telemetry.record(
+                endpoint="analyze",
+                detection_ms=detection_ms_float,
+                classification_ms=cls_elapsed,
+                total_ms=total_elapsed,
+                lesion_count=len(lesions),
+                is_error=True,
+            )
+            raise
+        classification_ms_float = (time.perf_counter() - classification_started) * 1000.0
+        classification_ms = int(classification_ms_float)
         if include_gradcam:
             gradcam = await run_in_threadpool(
                 gradcam_overlay_png_base64,
@@ -417,7 +473,20 @@ async def analyze(
         },
     )
 
-    total_ms = int((time.perf_counter() - started) * 1000)
+    total_ms_float = (time.perf_counter() - started) * 1000.0
+    total_ms = int(total_ms_float)
+    model_telemetry.record(
+        endpoint="analyze",
+        detection_ms=detection_ms_float,
+        classification_ms=classification_ms_float,
+        total_ms=total_ms_float,
+        lesion_count=len(lesions),
+        severity=classification_result.severity if classification_result is not None else None,
+        confidence=classification_result.confidence if classification_result is not None else None,
+        is_low_confidence=(
+            classification_result.is_low_confidence if classification_result is not None else None
+        ),
+    )
     model_info = {
         "detection": ModelInfoEntry(
             name=inference_engine.model_name,
@@ -590,6 +659,38 @@ async def get_scan(
             detail={"error": {"code": "NOT_FOUND", "message": "Scan tidak ditemukan."}},
         )
     return scan
+
+
+@router.delete(
+    "/scans",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Hapus semua riwayat scan milik pengguna",
+)
+async def delete_all_scans(
+    user: Dict[str, Any] = Depends(verify_supabase_jwt),
+) -> Response:
+    user_id: str = user.get("sub", "")
+    await run_in_threadpool(scan_repository.delete_all_by_user, user_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete(
+    "/scans/{scan_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Hapus satu scan milik pengguna",
+)
+async def delete_scan(
+    scan_id: str,
+    user: Dict[str, Any] = Depends(verify_supabase_jwt),
+) -> Response:
+    user_id: str = user.get("sub", "")
+    deleted = await run_in_threadpool(scan_repository.delete_by_id, scan_id, user_id)
+    if not deleted:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"error": {"code": "NOT_FOUND", "message": "Scan tidak ditemukan."}},
+        )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 # ---------------------------------------------------------------------------
