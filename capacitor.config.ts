@@ -8,8 +8,8 @@ const config: CapacitorConfig = {
     androidScheme: 'https',
   },
   android: {
-    // Off for releases (API must be HTTPS). For local HTTP API testing run: CAP_ALLOW_HTTP=true npx cap sync android
-    allowMixedContent: process.env.CAP_ALLOW_HTTP === 'true',
+    // Required while the API runs on a laptop over plain HTTP (LAN). Set to false once the API is served over HTTPS.
+    allowMixedContent: true,
   },
   ios: {
     contentInset: 'never',
