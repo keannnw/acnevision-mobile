@@ -1,0 +1,130 @@
+name: Build & Release APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web bundle
+        env:
+          VITE_USE_MOCK: ${{ vars.VITE_USE_MOCK || 'false' }}
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || '' }}
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || '' }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || '' }}
+        run: |
+          set -euo pipefail
+          if [ "$VITE_USE_MOCK" != "false" ]; then
+            echo "VITE_USE_MOCK must be set to false for a production release."
+            exit 1
+          fi
+          if [ -z "$VITE_SUPABASE_URL" ] || [ -z "$VITE_SUPABASE_ANON_KEY" ]; then
+            echo "Configure VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in GitHub Actions settings."
+            exit 1
+          fi
+          if [ -z "$VITE_API_BASE_URL" ] || [[ "$VITE_API_BASE_URL" != */api/v1 ]]; then
+            echo "Configure VITE_API_BASE_URL with the public API URL ending in /api/v1."
+            exit 1
+          fi
+          echo "Release API base URL: $VITE_API_BASE_URL"
+          npm run build
+          if ! grep -R -F -q -- "$VITE_API_BASE_URL" dist/assets; then
+            echo "The configured API URL was not found in the built web assets."
+            exit 1
+          fi
+          echo "Verified API base URL is embedded in the web assets."
+
+      - name: Sync Capacitor Android assets
+        run: npx cap sync android
+
+      - name: Prepare release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n' | base64 --decode > android/release-keystore.jks
+            echo "ANDROID_KEYSTORE_FILE=$GITHUB_WORKSPACE/android/release-keystore.jks" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
+          else
+            echo "Release signing secrets are not configured; building unsigned APK."
+          fi
+
+      - name: Grant execute permission for Gradle wrapper
+        run: chmod +x gradlew
+        working-directory: android
+
+      - name: Build Android release APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if ./gradlew assembleRelease --no-daemon; then
+              exit 0
+            fi
+            echo "Gradle build failed on attempt ${attempt}/3"
+            if [ "$attempt" -lt 3 ]; then
+              sleep 30
+            fi
+          done
+          exit 1
+        working-directory: android
+
+      - name: Rename APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="$(find android/app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' | head -n 1)"
+          if [ -z "$apk" ]; then
+            echo "No release APK found under android/app/build/outputs/apk/release"
+            exit 1
+          fi
+
+          ref_name="$(
+            echo "${GITHUB_REF_NAME}" |
+              sed 's/[^A-Za-z0-9._-]/-/g'
+          )"
+          mkdir -p release
+          apk_path="release/app-${ref_name}.apk"
+          cp "$apk" "$apk_path"
+          echo "APK_PATH=${apk_path}" >> "$GITHUB_ENV"
+
+      - name: Create GitHub Release and upload APK
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ env.APK_PATH }}
+          generate_release_notes: true
