@@ -27,6 +27,10 @@ class Settings(BaseSettings):
         "http://localhost",
     ]
 
+    # Tolerated clock difference (seconds) between this server and Supabase when checking iat/exp/nbf.
+    # Without it a laptop clock even 1-2s behind rejects a brand-new login token with 401.
+    JWT_CLOCK_SKEW_LEEWAY_S: int = 60
+
     # AI/ML Inference Model Settings (Ultralytics YOLOv8 / YOLO11)
     MODEL_PATH: str = "weights/detection/best.pt"
     MODEL_NAME: str = "YOLOv8l (tile 2x2)"

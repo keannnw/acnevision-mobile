@@ -2,6 +2,7 @@ from typing import Optional, Dict, Any
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials
 
+from app.core.logger import logger
 from app.core.supabase_jwt import security_bearer, verify_supabase_jwt
 from app.models.supabase_users import user_repository
 
@@ -23,6 +24,7 @@ async def get_current_user(
     payload = verify_supabase_jwt(credentials)
     user = user_repository.get_by_id(str(payload["sub"]))
     if not user:
+        logger.warning("Profil tidak ditemukan untuk user %s (trigger profiles Supabase sudah diterapkan?).", payload["sub"])
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={"error": {"code": "USER_NOT_FOUND", "message": "Profil pengguna Supabase tidak ditemukan."}},
