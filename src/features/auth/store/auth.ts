@@ -10,7 +10,7 @@ interface AuthState {
   login: (email: string, password: string) => Promise<Me>;
   register: (email: string, password: string, fullName: string) => Promise<Me | null>;
   resetPassword: (email: string) => Promise<void>;
-  updatePassword: (newPassword: string) => Promise<void>;
+  confirmPasswordReset: (email: string, code: string, newPassword: string) => Promise<void>;
   logout: () => Promise<void>;
   setUser: (user: Me) => void;
 }
@@ -78,18 +78,27 @@ export const useAuth = create<AuthState>((set) => ({
     return me;
   },
 
+  /** Sends a one-time code by email (no link, so it works inside the installed app). */
   async resetPassword(email) {
-    if (mock) return; // demo: pretend an email was sent
+    if (mock) return; // demo: pretend a code was sent
     if (!supabase) throw authError('Supabase belum dikonfigurasi.', 'INTERNAL_ERROR');
-    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/update-password` });
+    const { error } = await supabase.auth.resetPasswordForEmail(email);
     if (error) throw authError(error.message, 'INTERNAL_ERROR');
   },
 
-  async updatePassword(newPassword) {
-    if (mock) return;
+  /** Verifies the emailed code (this opens a short recovery session), sets the new password, then signs out. */
+  async confirmPasswordReset(email, code, newPassword) {
+    if (mock) return; // demo: any code works
     if (!supabase) throw authError('Supabase belum dikonfigurasi.', 'INTERNAL_ERROR');
+    const verified = await supabase.auth.verifyOtp({ email, token: code, type: 'recovery' });
+    if (verified.error) throw authError('Kode salah atau sudah kedaluwarsa. Minta kode baru lalu coba lagi.', 'VALIDATION_ERROR');
     const { error } = await supabase.auth.updateUser({ password: newPassword });
-    if (error) throw authError(error.message, 'VALIDATION_ERROR');
+    if (error) {
+      await supabase.auth.signOut().catch(() => {});
+      throw authError(error.message, 'VALIDATION_ERROR');
+    }
+    await supabase.auth.signOut().catch(() => {});
+    set({ user: null });
   },
 
   async logout() {

@@ -11,7 +11,7 @@ import PhotoPreview from '../features/scan/pages/PhotoPreview';
 import Result from '../features/analysis/pages/Result';
 import DetectResult from '../features/analysis/pages/DetectResult';
 import About from '../features/home/About';
-import { Login, Register, ResetPassword, UpdatePassword } from '../features/auth/pages/Auth';
+import { Login, Register, ResetPassword } from '../features/auth/pages/Auth';
 import { DEFAULT_AFTER_LOGIN } from '../features/auth/lib/redirect';
 
 const CropPhoto = lazy(() => import('../features/scan/pages/CropPhoto'));
@@ -65,7 +65,7 @@ export default function App() {
             <Route path="login" element={<Login />} />
             <Route path="register" element={<Register />} />
             <Route path="reset-password" element={<ResetPassword />} />
-            <Route path="update-password" element={<UpdatePassword />} />
+            <Route path="update-password" element={<Navigate to="/reset-password" replace />} />
             <Route path="analyze" element={<Scan />} />
             <Route path="dashboard" element={<RequireAuth><UserDashboard /></RequireAuth>} />
             <Route path="history" element={<History />} />

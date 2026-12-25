@@ -52,7 +52,7 @@ interface FieldProps {
   error?: string;
   hint?: ReactNode;
   icon: LucideIcon;
-  inputMode?: 'email' | 'text';
+  inputMode?: 'email' | 'text' | 'numeric';
   inputRef: RefObject<HTMLInputElement>;
   type?: string;
   autoComplete?: string;
@@ -373,44 +373,72 @@ function AuthPage({ mode }: { mode: Mode }) {
 export function Login() { return <AuthPage mode="login" />; }
 export function Register() { return <AuthPage mode="register" />; }
 
+/** Two steps in one page: email -> 6-digit code from the email + new password. No link, so it works inside the app. */
 export function ResetPassword() {
-  const { resetPassword } = useAuth();
+  const { resetPassword, confirmPasswordReset } = useAuth();
+  const [step, setStep] = useState<'email' | 'code' | 'done'>('email');
   const [email, setEmail] = useState('');
-  const [error, setError] = useState<string | undefined>();
+  const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [errors, setErrors] = useState<{ email?: string; code?: string; password?: string }>({});
   const [formError, setFormError] = useState<string | null>(null);
-  const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [resent, setResent] = useState(false);
   const emailRef = useRef<HTMLInputElement>(null);
+  const codeRef = useRef<HTMLInputElement>(null);
+  const pwRef = useRef<HTMLInputElement>(null);
 
-  async function submit(e: FormEvent) {
+  const fail = (err: unknown) => setFormError(err instanceof ApiRequestError && err.message ? err.message : c.errors.generic);
+
+  async function sendCode(e?: FormEvent) {
+    e?.preventDefault();
+    if (busy) return;
+    setFormError(null); setResent(false);
+    const message = validateEmail(email);
+    setErrors({ email: message ?? undefined });
+    if (message) { emailRef.current?.focus(); return; }
+    setBusy(true);
+    try {
+      await resetPassword(email.trim());
+      setStep('code');
+      if (e === undefined) setResent(true);
+    } catch (err) { fail(err); }
+    finally { setBusy(false); }
+  }
+
+  async function confirm(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
     setFormError(null);
-    const message = validateEmail(email);
-    setError(message ?? undefined);
-    if (message) { emailRef.current?.focus(); return; }
+    const codeError = /^\d{6,8}$/.test(code.trim()) ? undefined : c.reset.codeInvalid;
+    const pwError = validateNewPassword(password) ?? undefined;
+    setErrors({ code: codeError, password: pwError });
+    if (codeError) { codeRef.current?.focus(); return; }
+    if (pwError) { pwRef.current?.focus(); return; }
     setBusy(true);
-    try { await resetPassword(email.trim()); setSent(true); }
-    catch (err) { setFormError(err instanceof ApiRequestError && err.message ? err.message : c.errors.generic); }
+    try {
+      await confirmPasswordReset(email.trim(), code.trim(), password);
+      setStep('done');
+    } catch (err) { fail(err); }
     finally { setBusy(false); }
   }
 
   return (
     <AuthCard>
       <header className="space-y-2">
-        <h1>{c.reset.title}</h1>
-        {!sent && <p>{c.reset.lead}</p>}
+        <h1>{step === 'done' ? c.reset.doneTitle : c.reset.title}</h1>
+        {step === 'email' && <p>{c.reset.lead}</p>}
+        {step === 'code' && <p>{c.reset.codeLead(email.trim())}</p>}
       </header>
 
-      {sent ? (
-        <p role="status">{c.reset.sent}</p>
-      ) : (
-        <form onSubmit={submit} noValidate className="space-y-2">
+      {step === 'email' && (
+        <form onSubmit={sendCode} noValidate className="space-y-2">
           <Field
             id="email" label={c.fields.email} icon={Mail} inputRef={emailRef} type="email" autoComplete="email"
-            placeholder={c.fields.emailPlaceholder} value={email} error={error}
-            onChange={(v) => { setEmail(v); setFormError(null); if (error) setError(validateEmail(v) ?? undefined); }}
-            onBlur={() => { if (email) setError(validateEmail(email) ?? undefined); }}
+            placeholder={c.fields.emailPlaceholder} value={email} error={errors.email}
+            onChange={(v) => { setEmail(v); setFormError(null); if (errors.email) setErrors({ email: validateEmail(v) ?? undefined }); }}
+            onBlur={() => { if (email) setErrors({ email: validateEmail(email) ?? undefined }); }}
           />
           {formError && <ErrorBox message={formError} />}
           <button type="submit" className="btn-primary w-full py-3 text-base" disabled={busy} aria-busy={busy}>
@@ -419,76 +447,22 @@ export function ResetPassword() {
         </form>
       )}
 
-      <p className="text-center">
-        <Link to="/login" className="font-semibold text-primary-600 hover:text-primary-700 hover:underline">{c.reset.back}</Link>
-      </p>
-    </AuthCard>
-  );
-}
-
-export function UpdatePassword() {
-  const { updatePassword } = useAuth();
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState<string | undefined>();
-  const [formError, setFormError] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const pwRef = useRef<HTMLInputElement>(null);
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    if (busy) return;
-    setFormError(null);
-    const message = validateNewPassword(password);
-    setError(message ?? undefined);
-    if (message) { pwRef.current?.focus(); return; }
-    setBusy(true);
-    try {
-      await updatePassword(password);
-      setDone(true);
-    } catch (err) {
-      setFormError(err instanceof ApiRequestError && err.message ? err.message : c.errors.generic);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <AuthCard>
-      <header className="space-y-2">
-        <h1>{c.updatePassword.title}</h1>
-        {!done && <p>{c.updatePassword.lead}</p>}
-      </header>
-
-      {done ? (
-        <div className="space-y-4">
-          <p role="status" className="text-body-md text-ink-700">{c.updatePassword.done}</p>
-          <Link to={DEFAULT_AFTER_LOGIN} className="btn-primary w-full py-3">{c.updatePassword.doneAction}</Link>
-        </div>
-      ) : (
-        <form onSubmit={submit} noValidate className="space-y-2">
+      {step === 'code' && (
+        <form onSubmit={confirm} noValidate className="space-y-2">
           <Field
-            id="new-password"
-            label={c.fields.password}
-            icon={Lock}
-            inputRef={pwRef}
-            type={showPassword ? 'text' : 'password'}
-            autoComplete="new-password"
-            placeholder={c.fields.passwordPlaceholder}
-            value={password}
-            error={error}
-            hint={<PasswordChecklist password={password} />}
-            onChange={(v) => {
-              setPassword(v);
-              setFormError(null);
-              if (error) setError(validateNewPassword(v) ?? undefined);
-            }}
-            onBlur={() => { if (password) setError(validateNewPassword(password) ?? undefined); }}
+            id="reset-code" label={c.reset.codeLabel} icon={Lock} inputRef={codeRef} type="text" inputMode="numeric"
+            autoComplete="one-time-code" placeholder={c.reset.codePlaceholder} value={code} error={errors.code}
+            onChange={(v) => { setCode(v.replace(/\D/g, '').slice(0, 8)); setFormError(null); setErrors((x) => ({ ...x, code: undefined })); }}
+          />
+          <Field
+            id="new-password" label={c.reset.newPassword} icon={Lock} inputRef={pwRef}
+            type={showPassword ? 'text' : 'password'} autoComplete="new-password" placeholder={c.fields.passwordPlaceholder}
+            value={password} error={errors.password} hint={<PasswordChecklist password={password} />}
+            onChange={(v) => { setPassword(v); setFormError(null); if (errors.password) setErrors((x) => ({ ...x, password: validateNewPassword(v) ?? undefined })); }}
             trailing={(
               <button
                 type="button"
-                onClick={() => setShowPassword((s) => !s)}
+                onClick={() => setShowPassword((x) => !x)}
                 aria-label={showPassword ? c.fields.hide : c.fields.show}
                 className="absolute right-0.5 top-1/2 flex h-[42px] w-11 -translate-y-1/2 items-center justify-center rounded-control text-ink-500 transition-colors hover:bg-tint hover:text-ink-900"
               >
@@ -496,16 +470,34 @@ export function UpdatePassword() {
               </button>
             )}
           />
+          {resent && <p role="status" className="text-label-sm text-ink-600">{c.reset.resent}</p>}
           {formError && <ErrorBox message={formError} />}
           <button type="submit" className="btn-primary w-full py-3 text-base" disabled={busy} aria-busy={busy}>
             <SubmitLabel busy={busy} label={c.updatePassword.submit} busyLabel={c.updatePassword.submitting} />
           </button>
+          <div className="flex items-center justify-between gap-3 pt-1 text-label-sm">
+            <button type="button" className="font-semibold text-primary-600 hover:underline disabled:opacity-60" disabled={busy} onClick={() => void sendCode()}>
+              {c.reset.resend}
+            </button>
+            <button type="button" className="text-ink-600 hover:underline" onClick={() => { setStep('email'); setCode(''); setPassword(''); setErrors({}); setFormError(null); }}>
+              {c.reset.changeEmail}
+            </button>
+          </div>
         </form>
       )}
 
-      <p className="text-center">
-        <Link to="/login" className="font-semibold text-primary-600 hover:text-primary-700 hover:underline">{c.updatePassword.back}</Link>
-      </p>
+      {step === 'done' && (
+        <div className="space-y-4">
+          <p role="status" className="text-body-md text-ink-700">{c.reset.done}</p>
+          <Link to="/login" className="btn-primary w-full py-3">{c.reset.doneAction}</Link>
+        </div>
+      )}
+
+      {step !== 'done' && (
+        <p className="text-center">
+          <Link to="/login" className="font-semibold text-primary-600 hover:text-primary-700 hover:underline">{c.reset.back}</Link>
+        </p>
+      )}
     </AuthCard>
   );
 }
