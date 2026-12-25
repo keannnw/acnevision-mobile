@@ -29,12 +29,22 @@ export default function DeleteData() {
       .catch(() => {});
   }, [user]);
 
+  // Fails loudly: the old version swallowed every error and only looked at the first 50 items,
+  // so an entry that could not be deleted stayed in Riwayat while the screen said "deleted".
   const purgeUserData = async () => {
     if (!user) return;
-    const scans = await api.listScans(1, 50).catch(() => ({ items: [] }));
-    await Promise.all(scans.items.map((s) => api.deleteScan(s.scan_id).catch(() => {})));
-    const convs = await api.listConversations(1).catch(() => ({ items: [] }));
-    await Promise.all(convs.items.map((c) => api.deleteConversation(c.conversation_id).catch(() => {})));
+    await api.deleteAllScans();
+
+    // Conversations arrive in pages; keep re-reading page 1 until none are left.
+    for (let round = 0; round < 40; round++) {
+      const convs = await api.listConversations(1);
+      if (convs.items.length === 0) break;
+      const results = await Promise.allSettled(convs.items.map((c) => api.deleteConversation(c.conversation_id)));
+      if (results.every((r) => r.status === 'rejected')) throw new Error('Sebagian percakapan gagal dihapus. Coba lagi.');
+    }
+
+    const left = await api.listScans(1, 1);
+    if (left.total > 0) throw new Error(`${left.total} riwayat belum terhapus. Coba lagi.`);
     clearLocalScanPhotos(user.id);
   };
 

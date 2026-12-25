@@ -92,6 +92,7 @@ export function createApiClient({ baseURL, getToken }: ApiClientOptions): AcneAp
       await call(() => http.delete(`/scans/${id}`));
       removeLocalScanPhoto(id);
     },
+    async deleteAllScans() { await call(() => http.delete('/scans')); },
     async scanTrend(limit = 20) {
       const raw = await call(() => http.get('/scans/trend', { params: { limit } }));
       return normalizeTrendResponse(raw);
