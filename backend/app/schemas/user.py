@@ -99,3 +99,58 @@ class PaginatedAdminAuditLogsResponse(BaseModel):
     page_size: int
     total: int
 
+
+class ActiveModelStatsEntry(BaseModel):
+    name: str
+    version: str
+    loaded: bool
+    device: str
+    metrics: Dict[str, float] = Field(default_factory=dict)
+
+
+class ActiveModelsSummary(BaseModel):
+    detection: ActiveModelStatsEntry
+    classification: ActiveModelStatsEntry
+
+
+class ModelStatsSummary(BaseModel):
+    requests: int
+    detection_inferences: int
+    classification_inferences: int
+    avg_detection_ms: float
+    p95_detection_ms: float
+    avg_classification_ms: float
+    p95_classification_ms: float
+    avg_total_ms: float
+    p95_total_ms: float
+    error_rate: float
+    no_lesion_rate: float
+    low_confidence_rate: float
+
+
+class ModelSeverityDistributionItem(BaseModel):
+    severity: str
+    scan_count: int
+    avg_confidence: float
+    low_conf_rate: float
+
+
+class ModelStatsSeriesItem(BaseModel):
+    period: str
+    avg_detection_ms: float
+    avg_classification_ms: float
+    avg_total_ms: float
+    detection_inferences: int
+    classification_inferences: int
+    error_rate: float
+    low_confidence_rate: float
+    avg_confidence: float
+
+
+class AdminModelStatsResponse(BaseModel):
+    active_models: ActiveModelsSummary
+    summary: ModelStatsSummary
+    severity_distribution: List[ModelSeverityDistributionItem]
+    series: List[ModelStatsSeriesItem]
+
+

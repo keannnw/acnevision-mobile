@@ -472,7 +472,7 @@ def test_admin_usage_stats_passes_date_range_and_rejects_reversed_dates(
     assert response.status_code == 400
 
 
-def test_model_admin_stats_reports_uncollected_telemetry(monkeypatch, supabase_settings):
+def test_model_admin_stats_returns_telemetry_payload(monkeypatch, supabase_settings):
     admin_id = "admin-id"
     monkeypatch.setattr(
         user_repository,
@@ -486,8 +486,16 @@ def test_model_admin_stats_reports_uncollected_telemetry(monkeypatch, supabase_s
         headers={"Authorization": f"Bearer {token(admin_id)}"},
     )
 
-    assert response.status_code == 503
-    assert response.json()["error"]["code"] == "MODEL_TELEMETRY_UNAVAILABLE"
+    assert response.status_code == 200
+    body = response.json()
+    assert "detection" in body["active_models"]
+    assert "classification" in body["active_models"]
+    assert "avg_detection_ms" in body["summary"]
+    assert "avg_classification_ms" in body["summary"]
+    assert "detection_inferences" in body["summary"]
+    assert "classification_inferences" in body["summary"]
+    assert len(body["severity_distribution"]) == 4
+    assert len(body["series"]) == 30
 
 
 def test_suspended_profile_cannot_use_protected_routes(monkeypatch, supabase_settings):

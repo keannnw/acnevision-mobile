@@ -365,3 +365,17 @@ def test_scan_recommendation_lookup_is_scoped_to_user(monkeypatch):
         "select": "*",
         "limit": "1",
     }
+
+
+def test_delete_all_conversations_is_scoped_to_user(authenticated_client, monkeypatch):
+    deleted_users = []
+    monkeypatch.setattr(
+        chat_repository,
+        "delete_all_conversations",
+        lambda user_id: deleted_users.append(user_id),
+    )
+
+    result = authenticated_client.delete("/api/v1/chat/conversations")
+
+    assert result.status_code == 204
+    assert deleted_users == ["user-123"]

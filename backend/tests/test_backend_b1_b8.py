@@ -114,6 +114,19 @@ class InMemoryScanRepository:
             None,
         )
 
+    def delete_by_id(self, scan_id, user_id):
+        before = len(self.scans)
+        self.scans = [
+            row for row in self.scans
+            if not (row["id"] == scan_id and row["user_id"] == user_id)
+        ]
+        return len(self.scans) < before
+
+    def delete_all_by_user(self, user_id):
+        before = len(self.scans)
+        self.scans = [row for row in self.scans if row["user_id"] != user_id]
+        return before - len(self.scans)
+
     def trend_by_user(self, user_id, limit=30):
         rows, _ = self.list_by_user(user_id, page=1, page_size=limit)
         return [
@@ -285,6 +298,59 @@ class TestBackendB1ToB8(unittest.TestCase):
         self.assertEqual(trend_res.status_code, 200)
         self.assertEqual(trend_res.json()["total"], 1)
         self.assertEqual(trend_res.json()["items"][0]["total_lesions"], 2)
+
+    def test_b6_delete_single_scan_and_delete_all_scans(self):
+        user_a = make_supabase_token(sub="user-del-a")
+        user_b = make_supabase_token(sub="user-del-b")
+
+        with patch.object(inference_engine, "model", object()):
+            with patch.object(inference_engine, "predict", return_value=SAMPLE_PREDICTION):
+                for _ in range(2):
+                    res = self.client.post(
+                        "/api/v1/detect",
+                        files={"image": ("selfie.jpg", make_jpeg(), "image/jpeg")},
+                        headers={"Authorization": f"Bearer {user_a}"},
+                    )
+                    self.assertEqual(res.status_code, 200)
+                res_b = self.client.post(
+                    "/api/v1/detect",
+                    files={"image": ("selfie.jpg", make_jpeg(), "image/jpeg")},
+                    headers={"Authorization": f"Bearer {user_b}"},
+                )
+                self.assertEqual(res_b.status_code, 200)
+
+        scans_a = self.client.get("/api/v1/scans", headers={"Authorization": f"Bearer {user_a}"}).json()["items"]
+        scans_b = self.client.get("/api/v1/scans", headers={"Authorization": f"Bearer {user_b}"}).json()["items"]
+        self.assertEqual(len(scans_a), 2)
+        self.assertEqual(len(scans_b), 1)
+
+        # User A cannot delete User B's scan
+        forbidden_del = self.client.delete(
+            f"/api/v1/scans/{scans_b[0]['id']}",
+            headers={"Authorization": f"Bearer {user_a}"},
+        )
+        self.assertEqual(forbidden_del.status_code, 404)
+
+        # User A can delete one of their own scans
+        del_one = self.client.delete(
+            f"/api/v1/scans/{scans_a[0]['id']}",
+            headers={"Authorization": f"Bearer {user_a}"},
+        )
+        self.assertEqual(del_one.status_code, 204)
+        remaining_a = self.client.get("/api/v1/scans", headers={"Authorization": f"Bearer {user_a}"}).json()["items"]
+        self.assertEqual(len(remaining_a), 1)
+
+        # User A can delete all remaining own scans without affecting User B
+        del_all = self.client.delete("/api/v1/scans", headers={"Authorization": f"Bearer {user_a}"})
+        self.assertEqual(del_all.status_code, 204)
+        self.assertEqual(
+            self.client.get("/api/v1/scans", headers={"Authorization": f"Bearer {user_a}"}).json()["total"],
+            0,
+        )
+        self.assertEqual(
+            self.client.get("/api/v1/scans", headers={"Authorization": f"Bearer {user_b}"}).json()["total"],
+            1,
+        )
 
     def test_b2_returns_model_unavailable_instead_of_simulated_results(self):
         with patch.object(inference_engine, "model", None):

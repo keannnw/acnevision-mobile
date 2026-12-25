@@ -71,7 +71,28 @@ class ScanRepository:
             ) from exc
 
         if response.is_error:
-            logger.error("Supabase scan request returned HTTP %s", response.status_code)
+            err_code = None
+            try:
+                err_body = response.json()
+                if isinstance(err_body, dict):
+                    err_code = err_body.get("code")
+            except ValueError:
+                err_body = None
+            logger.error(
+                "Supabase scan request returned HTTP %s (code=%s)",
+                response.status_code,
+                err_code,
+            )
+            if response.status_code in (401, 403) and err_code == "42501":
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail={
+                        "error": {
+                            "code": "SUPABASE_PERMISSION_DENIED",
+                            "message": "Izin operasi database scan di Supabase belum lengkap (jalankan GRANT DELETE/ALL pada tabel scans).",
+                        }
+                    },
+                )
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
                 detail={
@@ -191,10 +212,22 @@ class ScanRepository:
             params={
                 "id": f"eq.{scan_id}",
                 "user_id": f"eq.{user_id}",
+                "select": "id",
             },
             prefer="return=representation",
         )
         return bool(self._rows(response))
+
+    def delete_all_by_user(self, user_id: str) -> int:
+        response = self._request(
+            "DELETE",
+            params={
+                "user_id": f"eq.{user_id}",
+                "select": "id",
+            },
+            prefer="return=representation",
+        )
+        return len(self._rows(response))
 
     def get_by_detection_id(self, detection_id: str, user_id: str) -> Optional[Dict[str, Any]]:
         response = self._request(

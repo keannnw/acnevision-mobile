@@ -1,7 +1,9 @@
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from typing import Optional, Dict, Any
 from fastapi import APIRouter, Depends, Query, status, HTTPException
+from app.core.config import get_settings
 from app.core.dependencies import get_current_user, get_current_admin
+from app.core.model_telemetry import model_telemetry
 from app.models.scan_db import scan_repository
 from app.models.supabase_users import user_repository
 from app.services.auth_service import auth_service
@@ -14,6 +16,7 @@ from app.schemas.user import (
     UserStatsResponse,
     PaginatedAdminUsersResponse,
     PaginatedAdminAuditLogsResponse,
+    AdminModelStatsResponse,
     UserRole,
     UserStatus,
 )
@@ -163,17 +166,7 @@ async def admin_update_user(
     return auth_service.to_user_response(updated)
 
 
-@router.get(
-    "/admin/stats/usage",
-    status_code=status.HTTP_200_OK,
-    summary="Admin Usage Telemetry (Admin Only)"
-)
-async def admin_usage_stats(
-    from_date: date = Query(alias="from"),
-    to_date: date = Query(alias="to"),
-    granularity: str = Query("day", pattern="^(day|week|month)$"),
-    _admin: Dict[str, Any] = Depends(get_current_admin),
-):
+def _validate_stats_range(from_date: date, to_date: date) -> None:
     if to_date < from_date:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -194,6 +187,20 @@ async def admin_usage_stats(
                 }
             },
         )
+
+
+@router.get(
+    "/admin/stats/usage",
+    status_code=status.HTTP_200_OK,
+    summary="Admin Usage Telemetry (Admin Only)"
+)
+async def admin_usage_stats(
+    from_date: date = Query(alias="from"),
+    to_date: date = Query(alias="to"),
+    granularity: str = Query("day", pattern="^(day|week|month)$"),
+    _admin: Dict[str, Any] = Depends(get_current_admin),
+):
+    _validate_stats_range(from_date, to_date)
     return scan_repository.admin_usage_stats(
         from_date.isoformat(), to_date.isoformat(), granularity
     )
@@ -201,28 +208,53 @@ async def admin_usage_stats(
 
 @router.get(
     "/admin/stats/model",
+    response_model=AdminModelStatsResponse,
     status_code=status.HTTP_200_OK,
     summary="Admin Model Performance Stats (Admin Only)"
 )
-async def admin_model_stats(_admin: Dict[str, Any] = Depends(get_current_admin)):
+async def admin_model_stats(
+    from_date: Optional[date] = Query(None, alias="from"),
+    to_date: Optional[date] = Query(None, alias="to"),
+    granularity: str = Query("day", pattern="^(day|week|month)$"),
+    _admin: Dict[str, Any] = Depends(get_current_admin),
+) -> AdminModelStatsResponse:
+    resolved_to = to_date or datetime.now(timezone.utc).date()
+    resolved_from = from_date or (resolved_to - timedelta(days=29))
+    _validate_stats_range(resolved_from, resolved_to)
+
+    settings = get_settings()
     classifier = get_classifier()
-    raise HTTPException(
-        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-        detail={
-            "error": {
-                "code": "MODEL_TELEMETRY_UNAVAILABLE",
-                "message": (
-                    "Statistik performa model belum tersedia karena backend "
-                    "belum menyimpan metrik inferensi."
-                ),
-                "details": {
-                    "detection_model": inference_engine.model_name,
-                    "detection_version": inference_engine.version,
-                    "classification_model": classifier.name if classifier else None,
-                    "classification_version": classifier.version if classifier else None,
+    telemetry = model_telemetry.summarize(resolved_from, resolved_to, granularity)
+    summary = telemetry["summary"]
+
+    return AdminModelStatsResponse(
+        active_models={
+            "detection": {
+                "name": inference_engine.model_name,
+                "version": inference_engine.version,
+                "loaded": inference_engine.model is not None,
+                "device": inference_engine.device,
+                "metrics": {
+                    "inferences": float(summary["detection_inferences"]),
+                    "avg_latency_ms": summary["avg_detection_ms"],
+                    "p95_latency_ms": summary["p95_detection_ms"],
                 },
-            }
+            },
+            "classification": {
+                "name": classifier.name if classifier else settings.CLASSIFICATION_MODEL_KEY,
+                "version": classifier.version if classifier else settings.CLASSIFICATION_VERSION,
+                "loaded": classifier is not None,
+                "device": str(classifier.device) if classifier else "cpu",
+                "metrics": {
+                    "inferences": float(summary["classification_inferences"]),
+                    "avg_latency_ms": summary["avg_classification_ms"],
+                    "p95_latency_ms": summary["p95_classification_ms"],
+                },
+            },
         },
+        summary=summary,
+        severity_distribution=telemetry["severity_distribution"],
+        series=telemetry["series"],
     )
 
 

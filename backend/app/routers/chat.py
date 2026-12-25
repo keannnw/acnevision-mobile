@@ -311,6 +311,21 @@ async def send_message(
 
 
 @router.delete(
+    "/conversations",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete all chat conversations for current user",
+)
+async def delete_all_conversations(
+    user: Dict[str, Any] = Depends(get_current_user),
+) -> Response:
+    await run_in_threadpool(
+        chat_repository.delete_all_conversations,
+        user["sub"],
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete(
     "/conversations/{conversation_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Delete a chat conversation",

@@ -10,6 +10,7 @@ from app.core.rate_limit import RateLimiter
 from app.core.config import get_settings
 from app.core.image_cache import ImageCache
 from app.core.logger import logger
+from app.core.model_telemetry import model_telemetry
 from app.models.classification_model import get_classifier
 from app.models.detection_model import inference_engine
 from app.routers.api import api_router
@@ -57,6 +58,7 @@ app = FastAPI(
     lifespan=lifespan
 )
 app.state.limiter = RateLimiter()
+app.state.model_telemetry = model_telemetry
 app.state.image_cache = ImageCache(
     settings.ANALYSIS_CACHE_TTL_S,
     settings.ANALYSIS_CACHE_MAX_ITEMS,
