@@ -6,7 +6,7 @@ export interface RoleCapabilities {
   canScanAndViewResult: boolean;
   canSaveToHistory: boolean;
   canViewProgressAndCompare: boolean;
-  chatAccess: 'limited' | 'full';
+  chatAccess: 'none' | 'limited' | 'full';
   canManageAccountAndData: boolean;
   canAccessAdminPanel: boolean;
 }
@@ -32,14 +32,16 @@ export const ROLE_MATRIX: Record<AccessRole, RoleCapabilities> = {
     canManageAccountAndData: true,
     canAccessAdminPanel: false,
   },
+  // Admins only use the admin panel; they never see the scanning app.
   admin: {
-    canScanAndViewResult: true,
-    canSaveToHistory: true,
-    canViewProgressAndCompare: true,
-    chatAccess: 'full',
-    canManageAccountAndData: true,
+    canScanAndViewResult: false,
+    canSaveToHistory: false,
+    canViewProgressAndCompare: false,
+    chatAccess: 'none',
+    canManageAccountAndData: false,
     canAccessAdminPanel: true,
   },
+
 };
 
 export function resolveAccessRole(user: Pick<Me, 'role'> | null | undefined): AccessRole {

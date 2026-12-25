@@ -42,14 +42,13 @@ describe('Tabel 3.2 Hak Akses Pengguna', () => {
     });
   });
 
-  it('grants admin all user features plus Panel Admin', () => {
-    const caps = getCapabilitiesForUser({ role: 'admin' });
-    expect(caps).toEqual({
-      canScanAndViewResult: true,
-      canSaveToHistory: true,
-      canViewProgressAndCompare: true,
-      chatAccess: 'full',
-      canManageAccountAndData: true,
+  it('limits admin to the Panel Admin only, with no scanning, history, chat or account features', () => {
+    expect(getCapabilitiesForUser({ role: 'admin' })).toEqual({
+      canScanAndViewResult: false,
+      canSaveToHistory: false,
+      canViewProgressAndCompare: false,
+      chatAccess: 'none',
+      canManageAccountAndData: false,
       canAccessAdminPanel: true,
     });
   });

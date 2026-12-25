@@ -1,50 +1,42 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, ChevronRight, LogOut, Shield } from 'lucide-react';
+import { ArrowLeft, ChevronRight, LogOut } from 'lucide-react';
 import { api } from '../../../shared/lib/runtime';
 import { errMessage } from '../../../shared/lib/errors';
 import { useAuth } from '../../auth/store/auth';
 import { useUi } from '../../../shared/store/ui';
+import { validateNewPassword } from '../../auth/lib/authForm';
 import { useSettings } from '../store/settings';
 import { Modal } from '../../../app/components/ui';
 import { IosInstallHint } from '../../../app/components/mobile/IosInstallHint';
 
 export default function Profile() {
-  const { user, setUser, logout } = useAuth();
+  const { user, setUser, logout, changePassword } = useAuth();
   const toast = useUi((s) => s.toast);
   const navigate = useNavigate();
 
-  const {
-    reminderEnabled,
-    reminderDay,
-    reminderTime,
-    photoConsentMode,
-    setReminderEnabled,
-    setReminderSchedule,
-    setPhotoConsentMode,
-    setCameraIntroSeen,
-  } = useSettings();
+  const { setCameraIntroSeen } = useSettings();
 
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [privacyModalOpen, setPrivacyModalOpen] = useState(false);
-  const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
 
   const [nameInput, setNameInput] = useState(user?.full_name ?? '');
-  const [dayInput, setDayInput] = useState(reminderDay);
-  const [timeInput, setTimeInput] = useState(reminderTime);
   const [busy, setBusy] = useState(false);
+  const [currentPw, setCurrentPw] = useState('');
+  const [newPw, setNewPw] = useState('');
+  const [confirmPw, setConfirmPw] = useState('');
+  const [pwBusy, setPwBusy] = useState(false);
 
   const displayName = user?.full_name?.trim() || user?.email?.split('@')[0] || 'Tamu';
   const initial = displayName[0]?.toUpperCase() || 'U';
 
   const handleSaveAccount = async (e: FormEvent) => {
     e.preventDefault();
-    if (!nameInput.trim()) return toast('Nama tidak boleh kosong.', 'error');
+    if (!nameInput.trim()) return toast('Username tidak boleh kosong.', 'error');
     setBusy(true);
     try {
       setUser(await api.updateMe({ full_name: nameInput.trim() }));
-      toast('Profil diperbarui');
-      setAccountModalOpen(false);
+      toast('Username diperbarui');
     } catch (err) {
       toast(errMessage(err), 'error');
     } finally {
@@ -52,11 +44,29 @@ export default function Profile() {
     }
   };
 
-  const handleSaveSchedule = (e: FormEvent) => {
+  const handleChangePassword = async (e: FormEvent) => {
     e.preventDefault();
-    setReminderSchedule(dayInput, timeInput);
-    setScheduleModalOpen(false);
-    toast('Jadwal pengingat diperbarui');
+    if (!user) return;
+    if (!currentPw) return toast('Masukkan kata sandi saat ini.', 'error');
+    const rule = validateNewPassword(newPw);
+    if (rule) return toast(rule, 'error');
+    if (newPw === currentPw) return toast('Kata sandi baru harus berbeda dari yang lama.', 'error');
+    if (newPw !== confirmPw) return toast('Konfirmasi kata sandi tidak sama.', 'error');
+    setPwBusy(true);
+    try {
+      await changePassword(user.email, currentPw, newPw);
+      toast('Kata sandi diperbarui');
+      setCurrentPw(''); setNewPw(''); setConfirmPw('');
+    } catch (err) {
+      toast(errMessage(err), 'error');
+    } finally {
+      setPwBusy(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    await logout();
+    navigate('/');
   };
 
   const handleManageCamera = () => {
@@ -108,41 +118,6 @@ export default function Profile() {
           </button>
         </div>
 
-        {/* Reminder Card */}
-        <div className="bg-[#F8FAFC] rounded-[24px] p-4 space-y-2.5 border border-slate-100">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-bold text-slate-900">Pengingat pindai</span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={reminderEnabled}
-              onClick={() => setReminderEnabled(!reminderEnabled)}
-              className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors ${
-                reminderEnabled ? 'bg-[#2563EB]' : 'bg-slate-300'
-              }`}
-            >
-              <div
-                className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform ${
-                  reminderEnabled ? 'translate-x-5' : 'translate-x-0'
-                }`}
-              />
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setScheduleModalOpen(true)}
-            className="w-full flex items-center justify-between text-xs text-slate-700 hover:text-[#2563EB] transition-colors"
-          >
-            <span>{reminderDay}</span>
-            <span className="font-bold text-slate-900">{reminderTime}</span>
-          </button>
-
-          <p className="text-[11px] text-slate-400">
-            Pengingat tampil di Beranda sesuai jadwal pilihanmu.
-          </p>
-        </div>
-
         {/* Info & Panduan Card */}
         <div className="bg-[#F8FAFC] rounded-[24px] p-4 space-y-2.5 border border-slate-100">
           <h2 className="text-sm font-bold text-slate-900">Informasi aplikasi</h2>
@@ -165,19 +140,6 @@ export default function Profile() {
         {/* Privacy & Data Card */}
         <div className="bg-[#F8FAFC] rounded-[24px] p-4 space-y-3 border border-slate-100">
           <h2 className="text-sm font-bold text-slate-900">Privasi &amp; data</h2>
-
-          <button
-            type="button"
-            onClick={() =>
-              setPhotoConsentMode(photoConsentMode === 'per_photo' ? 'always_ask' : 'per_photo')
-            }
-            className="w-full flex items-center justify-between text-xs py-1"
-          >
-            <span className="text-slate-700">Persetujuan foto</span>
-            <span className="font-bold text-slate-900">
-              {photoConsentMode === 'per_photo' ? 'Per foto' : 'Selalu tanya'}
-            </span>
-          </button>
 
           <button
             type="button"
@@ -226,90 +188,76 @@ export default function Profile() {
         >
           Kembali ke beranda
         </button>
-      </div>
 
-      {/* Modal: Kelola Akun */}
-      {accountModalOpen && user && (
-        <Modal title="Kelola Akun" onClose={() => setAccountModalOpen(false)}>
-          <form onSubmit={handleSaveAccount} className="space-y-4">
-            <div>
-              <label htmlFor="profile-name" className="mb-1 block text-xs font-semibold text-slate-700">
-                Nama lengkap
-              </label>
-              <input
-                id="profile-name"
-                className="input"
-                value={nameInput}
-                onChange={(e) => setNameInput(e.target.value)}
-              />
-            </div>
-            <div>
-              <label htmlFor="profile-email" className="mb-1 block text-xs font-semibold text-slate-700">
-                Email
-              </label>
-              <input id="profile-email" className="input bg-slate-50" value={user.email} readOnly />
-            </div>
-            <button
-              type="submit"
-              disabled={busy}
-              className="w-full bg-[#2563EB] text-white font-semibold text-sm py-2.5 rounded-xl"
-            >
-              {busy ? 'Menyimpan...' : 'Simpan perubahan'}
-            </button>
-          </form>
-
-          {user.role === 'admin' && (
-            <Link
-              to="/admin"
-              onClick={() => setAccountModalOpen(false)}
-              className="mt-3 w-full border border-slate-200 text-slate-700 font-semibold text-xs py-2.5 rounded-xl flex items-center justify-center gap-2 hover:bg-slate-50"
-            >
-              <Shield className="w-4 h-4" />
-              <span>Buka Panel Admin</span>
-            </Link>
-          )}
-
+        {user && (
           <button
             type="button"
-            onClick={async () => {
-              await logout();
-              setAccountModalOpen(false);
-              navigate('/');
-            }}
-            className="mt-3 w-full border border-red-200 text-red-600 font-semibold text-xs py-2.5 rounded-xl flex items-center justify-center gap-2 hover:bg-red-50"
+            onClick={handleLogout}
+            className="w-full border border-red-200 text-red-600 hover:bg-red-50 font-semibold text-sm py-3 rounded-2xl flex items-center justify-center gap-2 transition-colors"
           >
-            <LogOut className="w-4 h-4" />
+            <LogOut className="w-4 h-4" aria-hidden />
             <span>Keluar dari akun</span>
           </button>
-        </Modal>
-      )}
+        )}
+      </div>
 
-      {/* Modal: Jadwal Pengingat */}
-      {scheduleModalOpen && (
-        <Modal title="Atur Pengingat Pindai" onClose={() => setScheduleModalOpen(false)}>
-          <form onSubmit={handleSaveSchedule} className="space-y-4">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">Hari</label>
-              <select className="input" value={dayInput} onChange={(e) => setDayInput(e.target.value)}>
-                {['Setiap Senin', 'Setiap Selasa', 'Setiap Rabu', 'Setiap Kamis', 'Setiap Jumat', 'Setiap Sabtu', 'Setiap Minggu'].map((d) => (
-                  <option key={d} value={d}>{d}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">Jam</label>
-              <input
-                type="text"
-                className="input"
-                value={timeInput}
-                onChange={(e) => setTimeInput(e.target.value)}
-                placeholder="08.00"
-              />
-            </div>
-            <button type="submit" className="w-full bg-[#2563EB] text-white font-semibold text-sm py-2.5 rounded-xl">
-              Simpan jadwal
-            </button>
-          </form>
+      {/* Modal: Kelola Akun (username + ganti kata sandi) */}
+      {accountModalOpen && user && (
+        <Modal title="Kelola Akun" onClose={() => setAccountModalOpen(false)}>
+          <div className="space-y-5">
+            <form onSubmit={handleSaveAccount} className="space-y-3">
+              <div>
+                <label htmlFor="profile-name" className="mb-1 block text-xs font-semibold text-slate-700">
+                  Username
+                </label>
+                <input
+                  id="profile-name"
+                  className="input"
+                  value={nameInput}
+                  maxLength={60}
+                  autoComplete="username"
+                  onChange={(e) => setNameInput(e.target.value)}
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={busy || nameInput.trim() === (user.full_name ?? '').trim()}
+                className="w-full bg-[#2563EB] text-white font-semibold text-sm py-2.5 rounded-xl disabled:opacity-60"
+              >
+                {busy ? 'Menyimpan...' : 'Simpan username'}
+              </button>
+            </form>
+
+            <form onSubmit={handleChangePassword} className="space-y-3 border-t border-slate-100 pt-4">
+              <h3 className="text-sm font-bold text-slate-900">Ganti kata sandi</h3>
+              <div>
+                <label htmlFor="current-password" className="mb-1 block text-xs font-semibold text-slate-700">
+                  Kata sandi saat ini
+                </label>
+                <input id="current-password" type="password" autoComplete="current-password" className="input" value={currentPw} onChange={(e) => setCurrentPw(e.target.value)} />
+              </div>
+              <div>
+                <label htmlFor="new-password" className="mb-1 block text-xs font-semibold text-slate-700">
+                  Kata sandi baru
+                </label>
+                <input id="new-password" type="password" autoComplete="new-password" className="input" value={newPw} onChange={(e) => setNewPw(e.target.value)} />
+                <p className="mt-1 text-[11px] text-slate-400">Minimal 8 karakter dengan huruf besar, angka, dan simbol.</p>
+              </div>
+              <div>
+                <label htmlFor="confirm-password" className="mb-1 block text-xs font-semibold text-slate-700">
+                  Ulangi kata sandi baru
+                </label>
+                <input id="confirm-password" type="password" autoComplete="new-password" className="input" value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} />
+              </div>
+              <button
+                type="submit"
+                disabled={pwBusy}
+                className="w-full bg-[#2563EB] text-white font-semibold text-sm py-2.5 rounded-xl disabled:opacity-60"
+              >
+                {pwBusy ? 'Menyimpan...' : 'Ganti kata sandi'}
+              </button>
+            </form>
+          </div>
         </Modal>
       )}
 

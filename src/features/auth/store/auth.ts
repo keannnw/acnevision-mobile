@@ -11,6 +11,7 @@ interface AuthState {
   register: (email: string, password: string, fullName: string) => Promise<Me | null>;
   resetPassword: (email: string) => Promise<void>;
   confirmPasswordReset: (email: string, code: string, newPassword: string) => Promise<void>;
+  changePassword: (email: string, currentPassword: string, newPassword: string) => Promise<void>;
   logout: () => Promise<void>;
   setUser: (user: Me) => void;
 }
@@ -101,12 +102,26 @@ export const useAuth = create<AuthState>((set) => ({
     set({ user: null });
   },
 
+  /** Signed-in password change: re-checks the current password first, then sets the new one. */
+  async changePassword(email, currentPassword, newPassword) {
+    if (mock) return;
+    if (!supabase) throw authError('Supabase belum dikonfigurasi.', 'INTERNAL_ERROR');
+    const check = await supabase.auth.signInWithPassword({ email, password: currentPassword });
+    if (check.error) throw authError('Kata sandi saat ini salah.', 'VALIDATION_ERROR');
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) throw authError(error.message, 'VALIDATION_ERROR');
+  },
+
   async logout() {
-    if (mock) mock.auth.logout();
-    else await supabase?.auth.signOut();
-    // The analysis and its photo belong to the signed-in user: drop them (memory and sessionStorage) on logout.
-    useScan.getState().reset();
-    set({ user: null });
+    try {
+      if (mock) mock.auth.logout();
+      else await supabase?.auth.signOut();
+    } finally {
+      // The analysis and its photo belong to the signed-in user: drop them (memory and sessionStorage) on logout,
+      // even if the sign-out request itself failed (offline), so the UI never stays signed in.
+      useScan.getState().reset();
+      set({ user: null });
+    }
   },
 
   setUser: (user) => set({ user }),

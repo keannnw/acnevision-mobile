@@ -3,17 +3,10 @@ import { create } from 'zustand';
 const SETTINGS_KEY = 'acnevision.userSettings';
 
 export interface UserSettingsState {
-  reminderEnabled: boolean;
-  reminderDay: string;
-  reminderTime: string;
-  photoConsentMode: 'per_photo' | 'always_ask';
   cameraIntroSeen: boolean;
   uploadConsentGiven: boolean;
   flashConsentGiven: boolean;
   realtimeAiEnabled: boolean;
-  setReminderEnabled: (enabled: boolean) => void;
-  setReminderSchedule: (day: string, time: string) => void;
-  setPhotoConsentMode: (mode: 'per_photo' | 'always_ask') => void;
   setCameraIntroSeen: (seen: boolean) => void;
   setUploadConsentGiven: (seen: boolean) => void;
   setFlashConsentGiven: (seen: boolean) => void;
@@ -21,10 +14,6 @@ export interface UserSettingsState {
 }
 
 interface PersistedSettings {
-  reminderEnabled: boolean;
-  reminderDay: string;
-  reminderTime: string;
-  photoConsentMode: 'per_photo' | 'always_ask';
   cameraIntroSeen: boolean;
   uploadConsentGiven: boolean;
   flashConsentGiven: boolean;
@@ -32,10 +21,6 @@ interface PersistedSettings {
 }
 
 const DEFAULTS: PersistedSettings = {
-  reminderEnabled: true,
-  reminderDay: 'Setiap Kamis',
-  reminderTime: '08.00',
-  photoConsentMode: 'per_photo',
   cameraIntroSeen: false,
   uploadConsentGiven: false,
   flashConsentGiven: false,
@@ -64,10 +49,6 @@ const initial = readSettings();
 
 const persist = (s: UserSettingsState) => {
   writeSettings({
-    reminderEnabled: s.reminderEnabled,
-    reminderDay: s.reminderDay,
-    reminderTime: s.reminderTime,
-    photoConsentMode: s.photoConsentMode,
     cameraIntroSeen: s.cameraIntroSeen,
     uploadConsentGiven: s.uploadConsentGiven,
     flashConsentGiven: s.flashConsentGiven,
@@ -77,18 +58,6 @@ const persist = (s: UserSettingsState) => {
 
 export const useSettings = create<UserSettingsState>((set, get) => ({
   ...initial,
-  setReminderEnabled: (reminderEnabled) => {
-    set({ reminderEnabled });
-    persist(get());
-  },
-  setReminderSchedule: (reminderDay, reminderTime) => {
-    set({ reminderDay, reminderTime });
-    persist(get());
-  },
-  setPhotoConsentMode: (photoConsentMode) => {
-    set({ photoConsentMode });
-    persist(get());
-  },
   setCameraIntroSeen: (cameraIntroSeen) => {
     set({ cameraIntroSeen });
     persist(get());

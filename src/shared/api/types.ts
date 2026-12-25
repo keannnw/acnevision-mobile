@@ -18,6 +18,8 @@ export interface AcneApi {
   listScans(page?: number, pageSize?: number): Promise<Paginated<ScanListItem>>;
   getScan(scanId: string): Promise<ScanDetail>;
   deleteScan(scanId: string): Promise<void>;
+  /** Removes every saved scan of the signed-in user (DELETE /scans). */
+  deleteAllScans(): Promise<void>;
   scanTrend(limit?: number): Promise<{ points: TrendPoint[] }>;
 
   recommend(analysisId: string): Promise<RecommendationResponse>;

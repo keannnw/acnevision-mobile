@@ -36,8 +36,8 @@ Aplikasi mobile untuk pemindaian wajah, deteksi dini kondisi jerawat, perbanding
    - Grafik tren jumlah jerawat interaktif, filter otomatis per bulan, dan detail tiap riwayat pemindaian.
 6. **Konsultasi Asisten AI (`/chat`)**:
    - Ruang percakapan edukatif yang dapat menyertakan konteks hasil pemindaian terbaru pengguna.
-7. **Profil, Pengingat, & Hapus Semua Data (`/profile`)**:
-   - Pengelolaan akun, jadwal pengingat pindai, manajemen izin kamera, dan penghapusan permanen seluruh data riwayat & foto pengguna.
+7. **Profil & Hapus Semua Data (`/profile`)**:
+   - Pengelolaan akun (ubah username dan ganti kata sandi), keluar akun, manajemen izin kamera, dan penghapusan permanen seluruh data riwayat & foto pengguna.
 
 ---
 

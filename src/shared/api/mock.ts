@@ -385,6 +385,12 @@ export function createMockBackend(): { api: AcneApi; auth: MockAuth } {
       save(K.scans, scans().filter((s) => !(s.detail.scan_id === id && s.user_id === user.id)));
       save(K.convs, convs().map((c) => (c.scan_id === id ? { ...c, scan_id: null } : c)));
     },
+    async deleteAllScans() {
+      const user = requireUser();
+      const mine = new Set(scans().filter((s) => s.user_id === user.id).map((s) => s.detail.scan_id));
+      save(K.scans, scans().filter((s) => s.user_id !== user.id));
+      save(K.convs, convs().map((c) => (c.scan_id && mine.has(c.scan_id) ? { ...c, scan_id: null } : c)));
+    },
     async scanTrend(limit = 20) {
       const user = requireUser();
       const pts = scans().filter((s) => s.user_id === user.id).slice(0, limit).reverse()

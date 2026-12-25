@@ -1,12 +1,11 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { ScanFace, Sparkles, ArrowUpRight, ShieldCheck, Sun, CloudSun, Moon, Bell } from 'lucide-react';
+import { ScanFace, Sparkles, ArrowUpRight, ShieldCheck, Sun, CloudSun, Moon } from 'lucide-react';
 import type { ScanListItem, Severity } from '@acnevision/shared';
 import heroineImg from '../../../shared/assets/images/heroine.png';
 import { MobileHeader } from '../../../app/components/mobile/MobileHeader';
 import { useAuth } from '../../auth/store/auth';
 import { useScan } from '../../scan/store/scan';
-import { useSettings } from '../../profile/store/settings';
 import { api } from '../../../shared/lib/runtime';
 import {
   formatFullDateUpper,
@@ -33,7 +32,6 @@ function severityPillClass(severity: Severity | null | undefined, total: number)
 export default function Dashboard() {
   const { user } = useAuth();
   const { analysis, detection, imageUrl, capturedAt, savedScanId } = useScan();
-  const { reminderEnabled, reminderDay, reminderTime } = useSettings();
   const [scans, setScans] = useState<ScanListItem[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [now, setNow] = useState(() => new Date());
@@ -295,22 +293,6 @@ export default function Dashboard() {
             </div>
             <ArrowUpRight className="w-5 h-5 text-[#2563EB] shrink-0" />
           </Link>
-
-          {/* Active Scan Reminder Card */}
-          {reminderEnabled && (
-            <Link
-              to="/profile"
-              className="bg-[#EEF4FF]/60 hover:bg-[#EEF4FF] rounded-[18px] px-3.5 py-2.5 border border-blue-100/70 flex items-center justify-between gap-2 transition-colors"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <Bell className="w-4 h-4 text-[#2563EB] shrink-0" />
-                <p className="text-[11px] text-slate-700 truncate">
-                  Pengingat pindai: <span className="font-semibold">{reminderDay} · {reminderTime}</span>
-                </p>
-              </div>
-              <span className="text-[11px] font-semibold text-[#2563EB] shrink-0">Atur</span>
-            </Link>
-          )}
 
           {/* Disclaimer */}
           <div className="flex items-center gap-2 pt-1 text-slate-400">

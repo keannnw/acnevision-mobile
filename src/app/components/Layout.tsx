@@ -1,5 +1,5 @@
 import { useLayoutEffect } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../../features/auth/store/auth';
 import { MobileFrame } from './mobile/MobileFrame';
 import { MobileBottomNav } from './mobile/MobileBottomNav';
@@ -15,6 +15,9 @@ export function Layout() {
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
   }, [pathname]);
+
+  // Admins only get the admin panel: every user-facing page sends them back there.
+  if (user?.role === 'admin') return <Navigate to="/admin" replace />;
 
   const isScanRoute = pathname === '/scan' || pathname === '/analyze';
   const showBottomNav =

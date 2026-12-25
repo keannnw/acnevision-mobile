@@ -16,9 +16,10 @@ type FieldErrors = Partial<Record<FieldName, string>>;
 
 const c = COPY.auth;
 
-/** A requested destination wins for everyone; otherwise admins land on /admin and users on the default page. */
+/** Admins always land on /admin; everyone else goes to the requested destination or the default page. */
 function destinationFor(role: string | undefined, redirectTo: string | null): string {
-  return redirectTo ?? (role === 'admin' ? '/admin' : DEFAULT_AFTER_LOGIN);
+  if (role === 'admin') return '/admin';
+  return redirectTo ?? DEFAULT_AFTER_LOGIN;
 }
 
 function useRedirectTo(): string | null {

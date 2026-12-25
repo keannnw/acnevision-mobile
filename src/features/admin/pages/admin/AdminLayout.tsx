@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate, useOutletContext } from 'react-router-dom';
-import { Activity, BarChart3, ClipboardList, Server, Users } from 'lucide-react';
+import { Activity, BarChart3, ClipboardList, LogOut, Server, Users } from 'lucide-react';
 import type { DateRange, Granularity } from '@acnevision/shared';
 import { useAuth } from '../../../auth/store/auth';
-import { Logo, Toasts } from '../../../../app/components/ui';
+import { Logo, Modal, Toasts } from '../../../../app/components/ui';
 
 export interface AdminCtx { range: DateRange }
 export const useAdminRange = () => useOutletContext<AdminCtx>().range;
@@ -21,12 +21,21 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 export default function AdminLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   const [days, setDays] = useState(30);
   const [gran, setGran] = useState<Granularity>('day');
   const range = useMemo<DateRange>(() => {
     const to = new Date();
     return { from: iso(new Date(to.getTime() - (days - 1) * 86400000)), to: iso(to), granularity: gran };
   }, [days, gran]);
+
+  // Navigate even if the sign-out request fails (e.g. offline), so the admin never stays stuck on this page.
+  async function doLogout() {
+    setLoggingOut(true);
+    try { await logout(); } catch { /* local session is cleared below by the redirect */ }
+    navigate('/login', { replace: true });
+  }
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
@@ -56,12 +65,22 @@ export default function AdminLayout() {
           </div>
           <div className="flex flex-wrap items-center gap-2.5 text-xs sm:text-sm">
             <span className="truncate max-w-[140px] sm:max-w-none">{user?.full_name ?? user?.email}</span>
-            <Link to="/dashboard" className="btn-outline px-2.5 py-1.5 text-xs">Ke App</Link>
-            <button className="btn-outline px-2.5 py-1.5 text-xs" onClick={async () => { await logout(); navigate('/'); }}>Keluar</button>
+            <button className="btn-outline inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs text-red-600" onClick={() => setConfirmLogout(true)}>
+              <LogOut className="h-3.5 w-3.5" aria-hidden /> Keluar
+            </button>
           </div>
         </header>
         <main className="p-3 sm:p-4 md:p-6 overflow-x-hidden"><Outlet context={{ range } satisfies AdminCtx} /></main>
       </div>
+      {confirmLogout && (
+        <Modal title="Keluar dari admin?" onClose={() => !loggingOut && setConfirmLogout(false)}>
+          <p className="mb-5 text-sm">Kamu akan keluar dari akun <span className="font-semibold text-ink-900">{user?.email}</span>.</p>
+          <div className="flex gap-3">
+            <button className="btn-outline flex-1" disabled={loggingOut} onClick={() => setConfirmLogout(false)}>Batal</button>
+            <button className="btn-primary flex-1" disabled={loggingOut} onClick={doLogout}>{loggingOut ? 'Keluar...' : 'Ya, keluar'}</button>
+          </div>
+        </Modal>
+      )}
       <Toasts />
     </div>
   );
