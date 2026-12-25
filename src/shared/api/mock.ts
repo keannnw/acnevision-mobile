@@ -211,6 +211,7 @@ export interface MockAuth {
 }
 
 export function createMockBackend(): { api: AcneApi; auth: MockAuth } {
+  let mockModelUrl = 'https://model.acnevision.test';
   type PendingAnalysis = { result: AnalyzeResponse; image: string; thumb: string };
   const analyses = new Map<string, PendingAnalysis>();
   // A real backend keeps an analysis for a while, so saving still works after a refresh. The mock mirrors that for the last
@@ -534,6 +535,34 @@ export function createMockBackend(): { api: AcneApi; auth: MockAuth } {
     async adminAudit(page = 1) {
       requireAdmin();
       return paginate(load<AuditLogItem[]>(K.audit, []), page, 20);
+    },
+    async adminModelServer() {
+      requireAdmin();
+      await sleep(200);
+      return {
+        active_models: {
+          detection: {
+            name: MOCK_MODEL_INFO.detection.name,
+            weights_sha256: '0'.repeat(64),
+            // Demo placeholders; they describe no real model.
+            metrics: { f1: 0.583, recall: 0.557, precision: 0.611, ap50: 0.562, mae: 7.78 },
+          },
+        },
+      };
+    },
+    async adminScanTotals() {
+      requireAdmin();
+      return { total_scans: scans().length, unique_users: new Set(scans().map((s) => s.user_id)).size };
+    },
+    async adminGetModelUrl() {
+      requireAdmin();
+      return { model_url: mockModelUrl, source: 'env' as const };
+    },
+    async adminSetModelUrl(modelUrl) {
+      requireAdmin();
+      if (!/^https:\/\/[^/\s?#@]+/i.test(modelUrl.trim())) throw new ApiRequestError('INVALID_URL', 'model_url harus berupa URL HTTPS publik yang valid.', 400);
+      mockModelUrl = modelUrl.trim().replace(/\/+$/, '');
+      return { model_url: mockModelUrl, source: 'runtime' as const };
     },
   };
 

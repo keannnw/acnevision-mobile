@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate, useOutletContext } from 'react-router-dom';
-import { Activity, BarChart3, ClipboardList, Users } from 'lucide-react';
+import { Activity, BarChart3, ClipboardList, Server, Users } from 'lucide-react';
 import type { DateRange, Granularity } from '@acnevision/shared';
 import { useAuth } from '../../../auth/store/auth';
 import { Logo, Toasts } from '../../../../app/components/ui';
@@ -11,6 +11,7 @@ export const useAdminRange = () => useOutletContext<AdminCtx>().range;
 const nav = [
   { to: '/admin', end: true, icon: BarChart3, label: 'Dashboard' },
   { to: '/admin/model', icon: Activity, label: 'Monitoring Model' },
+  { to: '/admin/server', icon: Server, label: 'Server Model' },
   { to: '/admin/users', icon: Users, label: 'Kelola User' },
   { to: '/admin/audit', icon: ClipboardList, label: 'Audit Log' },
 ];

@@ -46,3 +46,8 @@ docs/
 *.pth
 *.pt
 *.onnx
+
+# Dokumen laporan & file sementara Word (tidak masuk repo)
+*.docx
+~$*
+~WRL*.tmp

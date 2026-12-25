@@ -7,7 +7,7 @@ import { useScan } from '../../scan/store/scan';
 import { useAuth } from '../../auth/store/auth';
 import { useUi } from '../../../shared/store/ui';
 import { api } from '../../../shared/lib/runtime';
-import { downloadDetectionPng, downloadPdf } from '../lib/export';
+import { downloadDetectionPng } from '../lib/export';
 import { formatIndonesianDate, formatTimeHHMM } from '../../../shared/lib/dateTime';
 import { AnalysisReportBody, severityLabelId } from '../../../app/components/mobile/AnalysisReportBody';
 
@@ -84,19 +84,13 @@ export default function DetectResult() {
   };
 
   const handleExport = async () => {
-    if (!photo) {
+    if (!photo || !detection) {
       toast('Foto belum tersedia di perangkat untuk diunduh.', 'error');
       return;
     }
     try {
-      const fullAnalysis = analysis ?? fallbackScan;
-      if (fullAnalysis) {
-        await downloadPdf(photo, fullAnalysis);
-        toast('Ringkasan PDF berhasil diunduh');
-      } else if (detection) {
-        await downloadDetectionPng(photo, detection);
-        toast('Gambar hasil deteksi berhasil diunduh');
-      }
+      await downloadDetectionPng(photo, detection);
+      toast('Gambar hasil deteksi berhasil diunduh');
     } catch {
       toast('Gagal membuat file unduhan.', 'error');
     }
@@ -133,13 +127,13 @@ export default function DetectResult() {
           </div>
 
           <div className="flex items-center gap-1">
-            {photo && activeData && (
+            {photo && detection && !analysis && !fallbackScan && (
               <button
                 type="button"
                 onClick={handleExport}
                 className="w-9 h-9 rounded-full flex items-center justify-center text-slate-700 hover:bg-slate-100 transition-colors"
-                aria-label={analysis || fallbackScan ? 'Unduh PDF' : 'Unduh gambar'}
-                title={analysis || fallbackScan ? 'Unduh PDF' : 'Unduh gambar'}
+                aria-label="Unduh gambar"
+                title="Unduh gambar"
               >
                 <Download className="w-5 h-5 stroke-[2]" />
               </button>

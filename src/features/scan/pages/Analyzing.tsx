@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Check } from 'lucide-react';
+import { ArrowLeft, Check, Loader2 } from 'lucide-react';
 import { useScan } from '../store/scan';
 import { useAuth } from '../../auth/store/auth';
 import { api, USE_MOCK } from '../../../shared/lib/runtime';
@@ -25,6 +25,8 @@ export default function Analyzing() {
   const [step, setStep] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
+  // Slowly creeps toward 99% on the last step so the bar never looks frozen while the server works.
+  const [creep, setCreep] = useState(0);
 
   // Snapshot initial photo & track completion so clearing pendingPhoto never redirects back to /scan
   const snapshotRef = useRef(pendingPhoto);
@@ -40,6 +42,12 @@ export default function Analyzing() {
       navigate('/scan', { replace: true });
     }
   }, [pendingPhoto, navigate]);
+
+  useEffect(() => {
+    if (step < 2 || error) { setCreep(0); return; }
+    const id = setInterval(() => setCreep((c) => Math.min(c + (5 - c * 0.04) * 0.12, 5)), 400);
+    return () => clearInterval(id);
+  }, [step, error]);
 
   useEffect(() => {
     const photo = snapshotRef.current;
@@ -173,7 +181,7 @@ export default function Analyzing() {
   const activePhoto = pendingPhoto ?? snapshotRef.current;
   if (!activePhoto) return null;
 
-  const progressPct = error ? 100 : step === 0 ? 38 : step === 1 ? 72 : 94;
+  const progressPct = error ? 100 : step === 0 ? 38 : step === 1 ? 72 : 90 + creep;
 
   const handleCancel = () => {
     abortRef.current?.abort();
@@ -217,13 +225,18 @@ export default function Analyzing() {
         {/* Progress Card */}
         {!error ? (
           <div className="bg-[#EEF4FF]/70 rounded-[22px] p-4 space-y-3 border border-blue-100/60">
-            <p className="text-xs font-bold text-slate-900">{STEPS[step]}</p>
+            <p className="text-xs font-bold text-slate-900 flex items-center gap-2" role="status" aria-live="polite">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2563EB] shrink-0" aria-hidden />
+              <span>{STEPS[step]}<span className="analyze-dots" aria-hidden /></span>
+            </p>
 
             <div className="w-full h-2 bg-blue-100 rounded-full overflow-hidden">
               <div
-                className="h-full bg-[#2563EB] rounded-full transition-all duration-500 ease-out"
+                className="relative h-full bg-[#2563EB] rounded-full transition-all duration-500 ease-out overflow-hidden"
                 style={{ width: `${progressPct}%` }}
-              />
+              >
+                <span className="analyze-shimmer absolute inset-0" aria-hidden />
+              </div>
             </div>
 
             <ol className="space-y-1.5 text-xs pt-1">
@@ -234,14 +247,20 @@ export default function Analyzing() {
               <li className={`flex items-center gap-2 ${step >= 1 ? 'text-slate-800 font-medium' : 'text-slate-400'}`}>
                 {step >= 2 ? (
                   <Check className="w-3.5 h-3.5 text-[#2563EB] shrink-0" />
+                ) : step === 1 ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2563EB] shrink-0" aria-hidden />
                 ) : (
                   <span className="w-3.5 text-center font-semibold">2</span>
                 )}
                 <span>Mengenali kondisi kulit</span>
               </li>
               <li className={`flex items-center gap-2 ${step >= 2 ? 'text-slate-800 font-medium' : 'text-slate-400'}`}>
-                <span className="w-3.5 text-center font-semibold">3</span>
-                <span>Menyusun ringkasan hasil</span>
+                {step >= 2 ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2563EB] shrink-0" aria-hidden />
+                ) : (
+                  <span className="w-3.5 text-center font-semibold">3</span>
+                )}
+                <span>Menyusun ringkasan hasil{step >= 2 && <span className="analyze-dots" aria-hidden />}</span>
               </li>
             </ol>
           </div>

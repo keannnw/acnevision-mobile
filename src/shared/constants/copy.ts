@@ -96,8 +96,6 @@ export const COPY = {
     saved: 'Tersimpan',
     savedToast: 'Hasil disimpan ke riwayat.',
     saveFailed: 'Gagal menyimpan hasil.',
-    downloadPdf: 'Unduh PDF',
-    downloadFailed: 'Gagal membuat file PDF.',
     again: 'Analisis Lagi',
     viewHistory: 'Lihat Riwayat',
     nextLabel: 'Langkah berikutnya',

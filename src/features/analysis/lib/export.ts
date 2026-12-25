@@ -1,5 +1,4 @@
-import { jsPDF } from 'jspdf';
-import { COPY, SEVERITY_META, SEVERITY_ORDER, type AnalyzeResponse, type DetectResponse } from '@acnevision/shared';
+import { COPY, type AnalyzeResponse, type DetectResponse } from '@acnevision/shared';
 import { isIosPlatform } from '../../../shared/lib/platform';
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -27,19 +26,6 @@ function drawNumberedBoxes(g: CanvasRenderingContext2D, lesions: AnalyzeResponse
     g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
     g.fillStyle = '#fff'; g.fillText(String(l.idx + 1), cx, cy + 1);
   }
-}
-
-/** Draw the photo with numbered neutral boxes onto a canvas (max side 1280px). */
-export async function renderAnnotatedCanvas(src: string, analysis: AnalyzeResponse): Promise<HTMLCanvasElement> {
-  const img = await loadImage(src);
-  const scale = Math.min(1, 1280 / Math.max(img.width, img.height));
-  const c = document.createElement('canvas');
-  c.width = Math.round(img.width * scale);
-  c.height = Math.round(img.height * scale);
-  const g = c.getContext('2d')!;
-  g.drawImage(img, 0, 0, c.width, c.height);
-  drawNumberedBoxes(g, analysis.lesions, c.width, c.height, Math.max(12, c.width / 55));
-  return c;
 }
 
 function triggerBrowserDownload(url: string, filename: string, openInNewTab = false) {
@@ -105,40 +91,4 @@ export async function downloadDetectionPng(src: string, detection: DetectRespons
   g.fillText(`${detection.summary.total_lesions} ${COPY.detectResult.countUnit} · ${COPY.appName}`, font, H + footer / 2);
   const blob = await canvasToBlob(c, 'image/png');
   await deliverExportBlob(blob, 'acnevision-deteksi.png', 'Hasil Deteksi AcneVision AI');
-}
-
-export async function downloadPdf(src: string, analysis: AnalyzeResponse) {
-  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-  const c = await renderAnnotatedCanvas(src, analysis);
-  let y = 18;
-  doc.setFontSize(18); doc.text('AcneVision AI - Ringkasan Analisis', 15, y); y += 8;
-  doc.setFontSize(10); doc.setTextColor(100); doc.text(new Date().toLocaleString('id-ID'), 15, y); y += 8;
-
-  const maxW = 90, ratio = c.height / c.width, imgH = Math.min(120, maxW * ratio), imgW = imgH / ratio;
-  doc.addImage(c.toDataURL('image/jpeg', 0.85), 'JPEG', 15, y, imgW, imgH);
-
-  const cls = analysis.classification;
-  let ty = y + 4;
-  doc.setTextColor(0); doc.setFontSize(11);
-  const rows: string[] = [
-    `Total jerawat (hasil deteksi): ${analysis.summary.total_lesions}`,
-    // No lesions means no severity: say so plainly instead of printing a level.
-    ...(cls
-      ? [
-        `Tingkat keparahan (analisis AI): ${SEVERITY_META[cls.severity].label}`,
-        `Keyakinan tingkat keparahan: ${Math.round(cls.confidence * 100)}%`,
-      ]
-      : [COPY.result.emptyTitle]),
-    `Waktu analisis: ${analysis.timing_ms.total} ms`,
-    ...(cls
-      ? ['', 'Probabilitas tingkat keparahan:', ...SEVERITY_ORDER.map((k) => `${SEVERITY_META[k].label}: ${Math.round((cls.probabilities[k] ?? 0) * 100)}%`)]
-      : []),
-  ];
-  for (const r of rows) { doc.text(r, 15 + imgW + 8, ty); ty += 6; }
-
-  y += imgH + 10;
-  doc.setFontSize(9); doc.setTextColor(185, 28, 28);
-  doc.text(doc.splitTextToSize(COPY.disclaimer, 180), 15, y);
-  const pdfBlob = doc.output('blob');
-  await deliverExportBlob(pdfBlob, 'acnevision-ringkasan.pdf', 'Ringkasan Analisis AcneVision AI');
 }

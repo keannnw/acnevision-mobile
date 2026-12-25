@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Download, GitCompareArrows, MessageSquare, Trash2 } from 'lucide-react';
+import { ArrowLeft, GitCompareArrows, MessageSquare, Trash2 } from 'lucide-react';
 import type { ScanDetail } from '@acnevision/shared';
 import { estimateSeverity } from '@acnevision/shared';
 import { api } from '../../../shared/lib/runtime';
 import { errMessage } from '../../../shared/lib/errors';
 import { formatIndonesianDate, formatTimeHHMM } from '../../../shared/lib/dateTime';
 import { removeLocalScanPhoto } from '../lib/localScanPhotos';
-import { downloadPdf } from '../../analysis/lib/export';
 import { useUi } from '../../../shared/store/ui';
 import { ErrorBox, Modal, Spinner } from '../../../app/components/ui';
 import { AnalysisReportBody } from '../../../app/components/mobile/AnalysisReportBody';
@@ -83,24 +82,6 @@ export default function HistoryDetail() {
           </div>
 
           <div className="flex items-center gap-1">
-            {scan.image_url && (
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    await downloadPdf(scan.image_url, scan);
-                    toast('Ringkasan PDF berhasil diunduh');
-                  } catch {
-                    toast('Gagal membuat file PDF.', 'error');
-                  }
-                }}
-                className="w-9 h-9 rounded-full flex items-center justify-center text-slate-700 hover:bg-slate-100 transition-colors"
-                aria-label="Unduh PDF"
-                title="Unduh PDF"
-              >
-                <Download className="w-4 h-4 stroke-[2]" />
-              </button>
-            )}
             <button
               type="button"
               onClick={() => setConfirm(true)}

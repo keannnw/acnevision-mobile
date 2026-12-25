@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Info } from 'lucide-react';
+import { ArrowLeft, Check, Info } from 'lucide-react';
 import { useAuth } from '../../auth/store/auth';
 import { useScan } from '../../scan/store/scan';
 import { ApiRequestError } from '@acnevision/shared';
@@ -77,37 +77,35 @@ export default function DeleteData() {
     }
   };
 
-  // Completion View matching Screenshot 2026-11-28 181104.png
+  // Completion view: calm confirmation instead of an alarming red block.
   if (deletedMode) {
+    const isAccount = deletedMode === 'account';
     return (
       <div className="flex-1 flex flex-col justify-between bg-white p-5">
-        <div className="flex-1 flex flex-col items-center justify-center">
-          <div className="w-full rounded-[24px] bg-[#C04646] text-white py-14 px-6 text-center shadow-lg">
-            <h1 className="text-3xl font-extrabold tracking-wide leading-snug text-white">
-              {deletedMode === 'account' ? (
-                <>
-                  AKUN &amp; DATA
-                  <br />
-                  TELAH DI
-                  <br />
-                  HAPUS
-                </>
-              ) : (
-                <>
-                  SEMUA DATA
-                  <br />
-                  TELAH DI
-                  <br />
-                  HAPUS
-                </>
-              )}
+        <div className="flex-1 flex flex-col items-center justify-center text-center space-y-5" role="status">
+          <div className="relative">
+            <span className="absolute inset-0 rounded-full bg-emerald-100 animate-ping opacity-60" aria-hidden />
+            <div className="relative w-20 h-20 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center">
+              <div className="w-12 h-12 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-lg shadow-emerald-500/30">
+                <Check className="w-7 h-7 stroke-[3]" aria-hidden />
+              </div>
+            </div>
+          </div>
+          <div className="space-y-2 max-w-[18rem]">
+            <h1 className="text-[22px] font-extrabold text-slate-900 leading-snug tracking-tight">
+              {isAccount ? 'Akun & data berhasil dihapus' : 'Semua data berhasil dihapus'}
             </h1>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              {isAccount
+                ? 'Akun, riwayat pemindaian, foto, dan percakapanmu sudah dihapus permanen.'
+                : 'Riwayat pemindaian, foto, dan percakapanmu sudah dihapus. Akunmu tetap bisa dipakai.'}
+            </p>
           </div>
         </div>
 
         <button
           onClick={() => navigate(deletedMode === 'data' && user ? '/dashboard' : '/', { replace: true })}
-          className="w-full bg-[#EEF4FF] hover:bg-blue-100/80 text-[#2563EB] font-semibold text-sm py-3.5 rounded-2xl transition-colors"
+          className="w-full bg-[#2563EB] hover:bg-blue-700 active:scale-[0.99] text-white font-semibold text-sm py-3.5 rounded-2xl shadow-lg shadow-blue-500/20 transition-all"
         >
           Kembali ke beranda
         </button>

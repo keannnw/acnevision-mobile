@@ -117,5 +117,9 @@ export function createApiClient({ baseURL, getToken }: ApiClientOptions): AcneAp
     adminUsers: (p) => call(() => http.get('/admin/users', { params: p })),
     adminUpdateUser: (id, patch) => call(() => http.patch(`/admin/users/${id}`, patch)),
     adminAudit: (page = 1) => call(() => http.get('/admin/audit-logs', { params: { page } })),
+    adminModelServer: () => call(() => http.get('/admin/model-stats')),
+    adminScanTotals: () => call(() => http.get('/admin/scans/stats')),
+    adminGetModelUrl: () => call(() => http.get('/admin/model-url')),
+    adminSetModelUrl: (modelUrl) => call(() => http.put('/admin/model-url', { model_url: modelUrl })),
   };
 }

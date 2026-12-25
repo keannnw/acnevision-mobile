@@ -27,6 +27,7 @@ const Profile = lazy(() => import('../features/profile/pages/Profile'));
 const AdminLayout = lazy(() => import('../features/admin/pages/admin/AdminLayout'));
 const Dashboard = lazy(() => import('../features/admin/pages/admin/Dashboard'));
 const ModelMonitor = lazy(() => import('../features/admin/pages/admin/ModelMonitor'));
+const ModelServer = lazy(() => import('../features/admin/pages/admin/ModelServer'));
 const Users = lazy(() => import('../features/admin/pages/admin/Users'));
 const Audit = lazy(() => import('../features/admin/pages/admin/Audit'));
 
@@ -77,6 +78,7 @@ export default function App() {
           <Route path="admin" element={<RequireAdmin><AdminLayout /></RequireAdmin>}>
             <Route index element={<Dashboard />} />
             <Route path="model" element={<ModelMonitor />} />
+            <Route path="server" element={<ModelServer />} />
             <Route path="users" element={<Users />} />
             <Route path="audit" element={<Audit />} />
           </Route>

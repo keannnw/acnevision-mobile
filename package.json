@@ -24,7 +24,6 @@
     "@mediapipe/tasks-vision": "^1.1.1",
     "@supabase/supabase-js": "^2.47.0",
     "axios": "^1.7.9",
-    "jspdf": "^2.5.2",
     "lucide-react": "^0.462.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

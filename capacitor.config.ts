@@ -8,8 +8,8 @@ const config: CapacitorConfig = {
     androidScheme: 'https',
   },
   android: {
-    // Required for local HTTP API testing from the HTTPS Capacitor WebView.
-    allowMixedContent: true,
+    // Off for releases (API must be HTTPS). For local HTTP API testing run: CAP_ALLOW_HTTP=true npx cap sync android
+    allowMixedContent: process.env.CAP_ALLOW_HTTP === 'true',
   },
   ios: {
     contentInset: 'never',

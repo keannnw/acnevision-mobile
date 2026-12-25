@@ -901,7 +901,7 @@ export default function Scan() {
             onUserMediaError={() => setCameraPermissionDenied(true)}
             mirrored={facingMode === 'user'}
             className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-200 ${
-              camReady ? 'opacity-100' : 'opacity-0'
+              camReady ? 'opacity-100' : 'opacity-0 invisible'
             }`}
           />
 
