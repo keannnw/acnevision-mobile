@@ -6,6 +6,7 @@ import { errMessage } from '../../../shared/lib/errors';
 import { useAuth } from '../../auth/store/auth';
 import { useUi } from '../../../shared/store/ui';
 import { validateNewPassword } from '../../auth/lib/authForm';
+import { PasswordChecklist } from '../../auth/components/PasswordChecklist';
 import { useSettings } from '../store/settings';
 import { Modal } from '../../../app/components/ui';
 import { IosInstallHint } from '../../../app/components/mobile/IosInstallHint';
@@ -241,7 +242,7 @@ export default function Profile() {
                   Kata sandi baru
                 </label>
                 <input id="new-password" type="password" autoComplete="new-password" className="input" value={newPw} onChange={(e) => setNewPw(e.target.value)} />
-                <p className="mt-1 text-[11px] text-slate-400">Minimal 8 karakter dengan huruf besar, angka, dan simbol.</p>
+                <PasswordChecklist password={newPw} />
               </div>
               <div>
                 <label htmlFor="confirm-password" className="mb-1 block text-xs font-semibold text-slate-700">

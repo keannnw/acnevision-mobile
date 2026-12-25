@@ -1,34 +1,40 @@
 import { useMemo, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate, useOutletContext } from 'react-router-dom';
-import { Activity, BarChart3, ClipboardList, LogOut, Server, Users } from 'lucide-react';
-import type { DateRange, Granularity } from '@acnevision/shared';
+import { Activity, BarChart3, ClipboardList, LogOut, Users } from 'lucide-react';
+import type { DateRange } from '@acnevision/shared';
+import { buildRange, lastSelectableMonth, LIMIT_OPTIONS, MONTH_NAMES, rangeLabel, yearOptions, type Limit } from '../../lib/range';
 import { useAuth } from '../../../auth/store/auth';
 import { Logo, Modal, Toasts } from '../../../../app/components/ui';
 
-export interface AdminCtx { range: DateRange }
-export const useAdminRange = () => useOutletContext<AdminCtx>().range;
+/** range: what the API is asked for. limit: how many of the latest points the charts show. label: e.g. "Desember 2026". */
+export interface AdminCtx { range: DateRange; limit: Limit; label: string }
+export const useAdminRange = () => useOutletContext<AdminCtx>();
 
 const nav = [
   { to: '/admin', end: true, icon: BarChart3, label: 'Dashboard' },
   { to: '/admin/model', icon: Activity, label: 'Monitoring Model' },
-  { to: '/admin/server', icon: Server, label: 'Server Model' },
   { to: '/admin/users', icon: Users, label: 'Kelola User' },
   { to: '/admin/audit', icon: ClipboardList, label: 'Audit Log' },
 ];
-
-const iso = (d: Date) => d.toISOString().slice(0, 10);
 
 export default function AdminLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
-  const [days, setDays] = useState(30);
-  const [gran, setGran] = useState<Granularity>('day');
-  const range = useMemo<DateRange>(() => {
-    const to = new Date();
-    return { from: iso(new Date(to.getTime() - (days - 1) * 86400000)), to: iso(to), granularity: gran };
-  }, [days, gran]);
+  const today = useMemo(() => new Date(), []);
+  const [year, setYear] = useState(today.getFullYear());
+  const [month, setMonth] = useState<number | null>(today.getMonth() + 1);
+  const [limit, setLimit] = useState<Limit>(30);
+  const range = useMemo<DateRange>(() => buildRange(year, month, today), [year, month, today]);
+  const label = rangeLabel(year, month);
+  const maxMonth = lastSelectableMonth(year, today);
+
+  function changeYear(next: number) {
+    setYear(next);
+    // Switching to the current year must not leave a month that has not started yet selected.
+    if (month !== null && month > lastSelectableMonth(next, today)) setMonth(lastSelectableMonth(next, today));
+  }
 
   // Navigate even if the sign-out request fails (e.g. offline), so the admin never stays stuck on this page.
   async function doLogout() {
@@ -53,15 +59,26 @@ export default function AdminLayout() {
 
       <div className="flex-1">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface px-4 py-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="sr-only" htmlFor="days">Rentang</label>
-            <select id="days" className="input w-auto" value={days} onChange={(e) => setDays(Number(e.target.value))}>
-              <option value={7}>7 hari</option><option value={30}>30 hari</option><option value={90}>90 hari</option>
-            </select>
-            <label className="sr-only" htmlFor="gran">Granularitas</label>
-            <select id="gran" className="input w-auto" value={gran} onChange={(e) => setGran(e.target.value as Granularity)}>
-              <option value="day">Harian</option><option value="week">Mingguan</option><option value="month">Bulanan</option>
-            </select>
+          <div className="flex flex-wrap items-end gap-2">
+            <div>
+              <label className="mb-0.5 block text-[11px] font-medium text-ink-600" htmlFor="adm-month">Bulan</label>
+              <select id="adm-month" className="input w-auto" value={month ?? 'all'} onChange={(e) => setMonth(e.target.value === 'all' ? null : Number(e.target.value))}>
+                <option value="all">Semua bulan</option>
+                {MONTH_NAMES.slice(0, maxMonth).map((name, i) => <option key={name} value={i + 1}>{name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="mb-0.5 block text-[11px] font-medium text-ink-600" htmlFor="adm-year">Tahun</label>
+              <select id="adm-year" className="input w-auto" value={year} onChange={(e) => changeYear(Number(e.target.value))}>
+                {yearOptions(today).map((y) => <option key={y} value={y}>{y}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="mb-0.5 block text-[11px] font-medium text-ink-600" htmlFor="adm-limit">Jumlah data</label>
+              <select id="adm-limit" className="input w-auto" value={limit} onChange={(e) => setLimit(Number(e.target.value) as Limit)}>
+                {LIMIT_OPTIONS.map((n) => <option key={n} value={n}>{n} data</option>)}
+              </select>
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-2.5 text-xs sm:text-sm">
             <span className="truncate max-w-[140px] sm:max-w-none">{user?.full_name ?? user?.email}</span>
@@ -70,7 +87,7 @@ export default function AdminLayout() {
             </button>
           </div>
         </header>
-        <main className="p-3 sm:p-4 md:p-6 overflow-x-hidden"><Outlet context={{ range } satisfies AdminCtx} /></main>
+        <main className="p-3 sm:p-4 md:p-6 overflow-x-hidden"><Outlet context={{ range, limit, label } satisfies AdminCtx} /></main>
       </div>
       {confirmLogout && (
         <Modal title="Keluar dari admin?" onClose={() => !loggingOut && setConfirmLogout(false)}>

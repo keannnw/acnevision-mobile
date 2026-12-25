@@ -103,6 +103,7 @@ export function createApiClient({ baseURL, getToken }: ApiClientOptions): AcneAp
     createConversation: (scanId, title) => call(() => http.post('/chat/conversations', { scan_id: scanId, title })),
     getMessages: (id) => call(() => http.get(`/chat/conversations/${id}/messages`)),
     sendMessage: (id, content) => call(() => http.post(`/chat/conversations/${id}/messages`, { content })),
+    async deleteAllConversations() { await call(() => http.delete('/chat/conversations')); },
     async deleteConversation(id) { await call(() => http.delete(`/chat/conversations/${id}`)); },
 
     getMe: () => call(() => http.get('/me')),
@@ -118,9 +119,5 @@ export function createApiClient({ baseURL, getToken }: ApiClientOptions): AcneAp
     adminUsers: (p) => call(() => http.get('/admin/users', { params: p })),
     adminUpdateUser: (id, patch) => call(() => http.patch(`/admin/users/${id}`, patch)),
     adminAudit: (page = 1) => call(() => http.get('/admin/audit-logs', { params: { page } })),
-    adminModelServer: () => call(() => http.get('/admin/model-stats')),
-    adminScanTotals: () => call(() => http.get('/admin/scans/stats')),
-    adminGetModelUrl: () => call(() => http.get('/admin/model-url')),
-    adminSetModelUrl: (modelUrl) => call(() => http.put('/admin/model-url', { model_url: modelUrl })),
   };
 }

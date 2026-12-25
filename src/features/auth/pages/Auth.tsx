@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { Check, Circle, Eye, EyeOff, Loader2, Lock, Mail, User, type LucideIcon } from 'lucide-react';
+import { Eye, EyeOff, Loader2, Lock, Mail, User, type LucideIcon } from 'lucide-react';
 import { ApiRequestError, COPY } from '@acnevision/shared';
 import { useAuth } from '../store/auth';
 import { USE_MOCK } from '../../../shared/lib/runtime';
 import { authPath, DEFAULT_AFTER_LOGIN, safeRedirect } from '../lib/redirect';
 import {
-  getPasswordRulesStatus, validateEmail, validateLoginPassword, validateName, validateNewPassword,
+  validateEmail, validateLoginPassword, validateName, validateNewPassword,
 } from '../lib/authForm';
 import { ErrorBox } from '../../../app/components/ui';
+import { PasswordChecklist } from '../components/PasswordChecklist';
 
 type Mode = 'login' | 'register';
 type FieldName = 'name' | 'email' | 'password';
@@ -119,35 +120,6 @@ function SampleAccounts({ onFill }: { onFill: (account: { email: string; passwor
   );
 }
 
-/** Live check for all new-password complexity rules: neutral until met, then a calm blue tick. */
-function PasswordChecklist({ password }: { password: string }) {
-  const status = getPasswordRulesStatus(password);
-  const rules = [
-    { key: 'minLength', label: c.fields.passwordRules.minLength, met: status.minLength },
-    { key: 'uppercase', label: c.fields.passwordRules.uppercase, met: status.uppercase },
-    { key: 'number', label: c.fields.passwordRules.number, met: status.number },
-    { key: 'special', label: c.fields.passwordRules.special, met: status.special },
-  ];
-  return (
-    <ul className="mt-1 grid grid-cols-1 gap-1 sm:grid-cols-2">
-      {rules.map((rule) => {
-        const Icon = rule.met ? Check : Circle;
-        return (
-          <li
-            key={rule.key}
-            className={`inline-flex items-center gap-1.5 text-[11px] transition-colors duration-200 ${
-              rule.met ? 'text-primary-700 font-medium' : 'text-ink-500'
-            }`}
-          >
-            <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
-            <span>{rule.label}</span>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
 function SubmitLabel({ busy, label, busyLabel }: { busy: boolean; label: string; busyLabel: string }) {
   return busy ? (
     <>
@@ -233,6 +205,9 @@ function AuthForm({ mode, redirectTo }: { mode: Mode; redirectTo: string | null 
       // One message for "wrong password" and "unknown email", so the form never reveals who has an account.
       setFormError(c.errors.invalidCredentials);
       refs.password.current?.focus();
+    } else if (!isRegister && ['NETWORK_ERROR', 'PROFILE_ERROR', 'EMAIL_NOT_CONFIRMED', 'ACCOUNT_SUSPENDED'].includes(err.code) && err.message) {
+      // A real, specific reason (offline, profile failed to load, unconfirmed email): never blame the password for these.
+      setFormError(err.message);
     } else if (isRegister && /terdaftar|already|registered/i.test(err.message)) {
       setError('email', c.errors.emailTaken);
       refs.email.current?.focus();

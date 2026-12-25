@@ -1,5 +1,11 @@
+import os
 import time
 from contextlib import asynccontextmanager
+
+# Ultralytics must never pip-install packages at runtime. When an upload is not a recognised image it tries to
+# `uv pip install pi-heif`, which also upgrades Pillow and can leave the virtualenv half-broken (Windows keeps the
+# .pyd files locked). Set before anything imports ultralytics; an explicit value from the environment still wins.
+os.environ.setdefault("YOLO_AUTOINSTALL", "False")
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse

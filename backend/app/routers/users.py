@@ -1,6 +1,7 @@
 from datetime import date, datetime, timedelta, timezone
 from typing import Optional, Dict, Any
-from fastapi import APIRouter, Depends, Query, status, HTTPException
+from fastapi import APIRouter, Depends, Query, Response, status, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from app.core.config import get_settings
 from app.core.dependencies import get_current_user, get_current_admin
 from app.core.model_telemetry import model_telemetry
@@ -66,6 +67,22 @@ async def update_me(
     if not updated:
         raise HTTPException(status_code=404, detail="User not found")
     return auth_service.to_user_response(updated)
+
+
+@router.delete(
+    "/me",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete Current Account and All Its Data",
+    description="Permanently deletes the Supabase Auth user; profile, scans and chat history cascade with it.",
+)
+async def delete_me(current_user: Dict[str, Any] = Depends(get_current_user)) -> Response:
+    if current_user.get("role") == "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"error": {"code": "FORBIDDEN", "message": "Akun admin tidak dapat dihapus lewat aplikasi."}},
+        )
+    await run_in_threadpool(user_repository.delete_auth_user, str(current_user["id"]))
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get(

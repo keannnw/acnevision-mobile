@@ -1,6 +1,6 @@
 import type {
   AdminUser, AnalyzeOptions, AnalyzeResponse, AuditLogItem, ConversationItem, ConversationMessages,
-  DetectOptions, DetectResponse, Granularity, Me, ModelServerStats, ModelStats, ModelUrlInfo, Paginated, RecommendationResponse, ScanDetail, ScanListItem, ScanTotals,
+  DetectOptions, DetectResponse, Granularity, Me, ModelStats, Paginated, RecommendationResponse, ScanDetail, ScanListItem,
   SendMessageResponse, TrendPoint, UsageStats, UserRole, UserStats, UserStatus,
 } from '../types/api';
 
@@ -28,6 +28,8 @@ export interface AcneApi {
   getMessages(conversationId: string): Promise<ConversationMessages>;
   sendMessage(conversationId: string, content: string): Promise<SendMessageResponse>;
   deleteConversation(conversationId: string): Promise<void>;
+  /** Removes every conversation of the signed-in user (DELETE /chat/conversations). */
+  deleteAllConversations(): Promise<void>;
 
   getMe(): Promise<Me>;
   updateMe(patch: { full_name: string }): Promise<Me>;
@@ -39,10 +41,6 @@ export interface AcneApi {
   adminUsers(params: { search?: string; status?: UserStatus | ''; role?: UserRole | ''; page?: number }): Promise<Paginated<AdminUser>>;
   adminUpdateUser(userId: string, patch: { status?: UserStatus; role?: UserRole }): Promise<AdminUser>;
   adminAudit(page?: number): Promise<Paginated<AuditLogItem>>;
-  adminModelServer(): Promise<ModelServerStats>;
-  adminScanTotals(): Promise<ScanTotals>;
-  adminGetModelUrl(): Promise<ModelUrlInfo>;
-  adminSetModelUrl(modelUrl: string): Promise<ModelUrlInfo>;
 }
 
 export class ApiRequestError extends Error {

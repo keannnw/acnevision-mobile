@@ -1,4 +1,5 @@
 """Supabase-backed user profile repository."""
+import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -108,6 +109,34 @@ class SupabaseUserRepository:
                 },
             )
         return rows
+
+    def delete_auth_user(self, user_id: str) -> None:
+        """Delete the Supabase Auth user. profiles, scans and chat rows go with it (ON DELETE CASCADE)."""
+        try:
+            user_id = str(uuid.UUID(str(user_id)))  # also keeps odd values out of the request path
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={"error": {"code": "VALIDATION_ERROR", "message": "ID pengguna tidak valid."}},
+            ) from exc
+        self._url()  # raises 503 when Supabase is not configured
+        url = f"{settings.SUPABASE_URL.rstrip('/')}/auth/v1/admin/users/{user_id}"
+        try:
+            response = httpx.request("DELETE", url, headers=self._headers("return=minimal"), timeout=10.0)
+        except httpx.RequestError as exc:
+            logger.exception("Supabase account deletion request failed")
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail={"error": {"code": "SUPABASE_UNAVAILABLE", "message": "Layanan akun Supabase tidak dapat dihubungi."}},
+            ) from exc
+        if response.status_code == 404:
+            return  # already gone: deleting twice is fine
+        if response.is_error:
+            logger.error("Supabase account deletion returned HTTP %s", response.status_code)
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail={"error": {"code": "SUPABASE_ACCOUNT_DELETE_ERROR", "message": "Akun gagal dihapus di Supabase. Periksa kunci server (secret/service role)."}},
+            )
 
     def get_by_id(self, user_id: str) -> Optional[Dict[str, Any]]:
         response = self._request(

@@ -175,15 +175,6 @@ export interface ModelStats {
   }[];
 }
 
-/** GET /admin/model-stats: live health of the model server plus its official detection metrics. */
-export interface ModelServerStats {
-  active_models: {
-    detection: { name: string; weights_sha256: string; metrics: Record<string, number> };
-  };
-}
-export interface ModelUrlInfo { model_url: string; source: 'runtime' | 'env' }
-export interface ScanTotals { total_scans: number; unique_users: number }
-
 export interface AdminUser {
   id: string; email: string; full_name: string | null; role: UserRole; status: UserStatus;
   created_at: string; last_seen_at: string | null; saved_scans: number;

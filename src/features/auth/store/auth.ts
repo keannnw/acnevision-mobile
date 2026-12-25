@@ -20,6 +20,8 @@ function authError(message: string, code = 'UNAUTHORIZED') {
   return new ApiRequestError(code, message);
 }
 
+let listening = false;
+
 export const useAuth = create<AuthState>((set) => ({
   user: null,
   ready: false,
@@ -31,10 +33,19 @@ export const useAuth = create<AuthState>((set) => ({
       } else if (supabase) {
         const { data } = await supabase.auth.getSession();
         set({ user: data.session ? await api.getMe() : null });
-        supabase.auth.onAuthStateChange(async (_e, session) => {
-          if (!session) useScan.getState().reset();
-          set({ user: session ? await api.getMe().catch(() => null) : null });
-        });
+        if (!listening) {
+          listening = true;
+          supabase.auth.onAuthStateChange((_e, session) => {
+            // Never await Supabase calls inside this callback: api.getMe() reads the session and would deadlock on
+            // the auth lock, which made sign-in fail with a bogus "wrong password" until app data was cleared.
+            setTimeout(() => {
+              if (!session) useScan.getState().reset();
+              void (async () => {
+                set({ user: session ? await api.getMe().catch(() => null) : null });
+              })();
+            }, 0);
+          });
+        }
       }
     } catch {
       set({ user: null });
@@ -51,10 +62,22 @@ export const useAuth = create<AuthState>((set) => ({
     }
     if (!supabase) throw authError('Supabase belum dikonfigurasi.', 'INTERNAL_ERROR');
     const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) throw authError('Email atau password salah.');
-    const me = await api.getMe();
-    set({ user: me });
-    return me;
+    if (error) {
+      // Only a genuine credential failure may say "wrong password"; network/lock/server errors must not.
+      const wrongCredentials = error.status === 400 || /invalid login credentials|invalid_credentials/i.test(`${error.code ?? ''} ${error.message}`);
+      if (wrongCredentials) throw authError('Email atau password salah.');
+      if (/email not confirmed/i.test(error.message)) throw authError('Email belum dikonfirmasi. Cek kotak masuk emailmu.', 'EMAIL_NOT_CONFIRMED');
+      throw new ApiRequestError('NETWORK_ERROR', 'Tidak dapat masuk saat ini. Periksa koneksi lalu coba lagi.', 0);
+    }
+    try {
+      const me = await api.getMe();
+      set({ user: me });
+      return me;
+    } catch (err) {
+      // Credentials were right but the profile could not be loaded: leave no half-signed-in session behind.
+      await supabase.auth.signOut().catch(() => {});
+      throw new ApiRequestError('PROFILE_ERROR', err instanceof ApiRequestError && err.status === 403 ? err.message : 'Berhasil masuk, tetapi profil gagal dimuat. Coba lagi.', 0);
+    }
   },
 
   async register(email, password, fullName) {

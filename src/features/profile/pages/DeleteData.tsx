@@ -29,18 +29,37 @@ export default function DeleteData() {
       .catch(() => {});
   }, [user]);
 
+  // Older backends may not have the bulk endpoints yet (404/405/501): fall back to deleting item by item.
+  const isMissingMethod = (e: unknown) =>
+    e instanceof ApiRequestError && (e.status === 404 || e.status === 405 || e.status === 501);
+
+  /** Re-reads page 1 and deletes everything on it until nothing is left; fails if a whole round makes no progress. */
+  async function drain<T>(list: () => Promise<T[]>, remove: (item: T) => Promise<unknown>, label: string) {
+    for (let round = 0; round < 40; round++) {
+      const items = await list();
+      if (items.length === 0) return;
+      const results = await Promise.allSettled(items.map(remove));
+      if (results.every((r) => r.status === 'rejected')) throw new Error(`${label} gagal dihapus. Coba lagi.`);
+    }
+  }
+
   // Fails loudly: the old version swallowed every error and only looked at the first 50 items,
   // so an entry that could not be deleted stayed in Riwayat while the screen said "deleted".
   const purgeUserData = async () => {
     if (!user) return;
-    await api.deleteAllScans();
 
-    // Conversations arrive in pages; keep re-reading page 1 until none are left.
-    for (let round = 0; round < 40; round++) {
-      const convs = await api.listConversations(1);
-      if (convs.items.length === 0) break;
-      const results = await Promise.allSettled(convs.items.map((c) => api.deleteConversation(c.conversation_id)));
-      if (results.every((r) => r.status === 'rejected')) throw new Error('Sebagian percakapan gagal dihapus. Coba lagi.');
+    try {
+      await api.deleteAllScans();
+    } catch (e) {
+      if (!isMissingMethod(e)) throw e;
+      await drain(async () => (await api.listScans(1, 50)).items, (s) => api.deleteScan(s.scan_id), 'Riwayat');
+    }
+
+    try {
+      await api.deleteAllConversations();
+    } catch (e) {
+      if (!isMissingMethod(e)) throw e;
+      await drain(async () => (await api.listConversations(1)).items, (c) => api.deleteConversation(c.conversation_id), 'Percakapan');
     }
 
     const left = await api.listScans(1, 1);

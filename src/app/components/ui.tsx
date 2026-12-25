@@ -98,12 +98,16 @@ export function ErrorBox({ message, onRetry }: { message: string; onRetry?: () =
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  // Parents pass a fresh onClose on every render. Keeping it in a ref lets the effect below run only once per open:
+  // re-running it on each keystroke moved focus off the input and made the mobile keyboard close.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   useScrollLock();
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     ref.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
       if (e.key === 'Tab' && ref.current) {
         const f = ref.current.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
         if (!f.length) return;
@@ -114,7 +118,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
     };
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('keydown', onKey); prev?.focus(); };
-  }, [onClose]);
+  }, []);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/40 p-gutter-sm" onMouseDown={onClose}>
