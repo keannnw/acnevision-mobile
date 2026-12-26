@@ -116,7 +116,10 @@ export function createApiClient({ baseURL, getToken }: ApiClientOptions): AcneAp
 
     adminUsage: (r) => call(() => http.get('/admin/stats/usage', { params: r })),
     adminModel: (r) => call(() => http.get('/admin/stats/model', { params: r })),
-    adminUsers: (p) => call(() => http.get('/admin/users', { params: p })),
+    // "Semua status/role" and an empty search are '' in the UI; the backend rejects status=/role= with 400, so leave them out.
+    adminUsers: (p) => call(() => http.get('/admin/users', {
+      params: Object.fromEntries(Object.entries(p).filter(([, v]) => v !== '' && v != null)),
+    })),
     adminUpdateUser: (id, patch) => call(() => http.patch(`/admin/users/${id}`, patch)),
     adminAudit: (page = 1) => call(() => http.get('/admin/audit-logs', { params: { page } })),
   };

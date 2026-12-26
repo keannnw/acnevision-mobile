@@ -6,8 +6,8 @@ import { errMessage } from '../../../shared/lib/errors';
 import { useAuth } from '../../auth/store/auth';
 import { useUi } from '../../../shared/store/ui';
 import { validateNewPassword } from '../../auth/lib/authForm';
+import { PasswordInput } from '../../auth/components/PasswordInput';
 import { PasswordChecklist } from '../../auth/components/PasswordChecklist';
-import { useSettings } from '../store/settings';
 import { Modal } from '../../../app/components/ui';
 import { IosInstallHint } from '../../../app/components/mobile/IosInstallHint';
 
@@ -15,8 +15,6 @@ export default function Profile() {
   const { user, setUser, logout, changePassword } = useAuth();
   const toast = useUi((s) => s.toast);
   const navigate = useNavigate();
-
-  const { setCameraIntroSeen } = useSettings();
 
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [privacyModalOpen, setPrivacyModalOpen] = useState(false);
@@ -68,11 +66,6 @@ export default function Profile() {
   const handleLogout = async () => {
     await logout();
     navigate('/');
-  };
-
-  const handleManageCamera = () => {
-    setCameraIntroSeen(false);
-    navigate('/scan');
   };
 
   return (
@@ -151,15 +144,6 @@ export default function Profile() {
             <ChevronRight className="w-4 h-4 text-slate-400" />
           </button>
 
-          <button
-            type="button"
-            onClick={handleManageCamera}
-            className="w-full flex items-center justify-between text-xs py-1 text-[#2563EB] font-medium"
-          >
-            <span>Izin kamera</span>
-            <span className="font-semibold">Kelola</span>
-          </button>
-
           <Link
             to="/profile/delete-data"
             className="w-full flex items-center justify-between text-xs py-1 text-red-600 font-semibold"
@@ -182,13 +166,6 @@ export default function Profile() {
           <p>AcneVision AI · Versi 1.0</p>
           <p>Teman memahami kulit, bukan pengganti dokter.</p>
         </div>
-
-        <button
-          onClick={() => navigate(user ? '/dashboard' : '/')}
-          className="w-full bg-[#EEF4FF] hover:bg-blue-100/80 text-[#2563EB] font-semibold text-sm py-3.5 rounded-2xl transition-colors"
-        >
-          Kembali ke beranda
-        </button>
 
         {user && (
           <button
@@ -235,20 +212,20 @@ export default function Profile() {
                 <label htmlFor="current-password" className="mb-1 block text-xs font-semibold text-slate-700">
                   Kata sandi saat ini
                 </label>
-                <input id="current-password" type="password" autoComplete="current-password" className="input" value={currentPw} onChange={(e) => setCurrentPw(e.target.value)} />
+                <PasswordInput id="current-password" autoComplete="current-password" value={currentPw} onChange={(e) => setCurrentPw(e.target.value)} />
               </div>
               <div>
                 <label htmlFor="new-password" className="mb-1 block text-xs font-semibold text-slate-700">
                   Kata sandi baru
                 </label>
-                <input id="new-password" type="password" autoComplete="new-password" className="input" value={newPw} onChange={(e) => setNewPw(e.target.value)} />
+                <PasswordInput id="new-password" autoComplete="new-password" value={newPw} onChange={(e) => setNewPw(e.target.value)} />
                 <PasswordChecklist password={newPw} />
               </div>
               <div>
                 <label htmlFor="confirm-password" className="mb-1 block text-xs font-semibold text-slate-700">
                   Ulangi kata sandi baru
                 </label>
-                <input id="confirm-password" type="password" autoComplete="new-password" className="input" value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} />
+                <PasswordInput id="confirm-password" autoComplete="new-password" value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} />
               </div>
               <button
                 type="submit"
