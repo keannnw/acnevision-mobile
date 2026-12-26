@@ -43,6 +43,35 @@ export function rangeLabel(year: number, month: number | null): string {
   return month === null ? `Tahun ${year}` : `${MONTH_NAMES[month - 1]} ${year}`;
 }
 
+/** Every period key a range covers, oldest first: each day of the month, or each month of the year. */
+export function periodsOf(range: DateRange): string[] {
+  const [fy, fm, fd] = range.from.split('-').map(Number);
+  const [ty, tm, td] = range.to.split('-').map(Number);
+  const out: string[] = [];
+  if (range.granularity === 'month') {
+    for (let y = fy, m = fm; y < ty || (y === ty && m <= tm); m === 12 ? (y += 1, m = 1) : (m += 1)) out.push(`${y}-${pad(m)}`);
+    return out;
+  }
+  const end = new Date(ty, tm - 1, td);
+  for (let d = new Date(fy, fm - 1, fd); d <= end; d.setDate(d.getDate() + 1)) out.push(ymd(d.getFullYear(), d.getMonth() + 1, d.getDate()));
+  return out;
+}
+
+/**
+ * The API only returns periods that had data. Filling the gaps makes a chart start at the 1st of the month
+ * (or January) instead of at the first day something happened. Other granularities pass through unchanged.
+ */
+export function fillSeries<T extends { period: string }>(series: readonly T[], range: DateRange, blank: (period: string) => T): T[] {
+  if (range.granularity !== 'day' && range.granularity !== 'month') return [...series];
+  const byPeriod = new Map(series.map((p) => [p.period, p]));
+  return periodsOf(range).map((p) => byPeriod.get(p) ?? blank(p));
+}
+
+/** The first n points, so the chart starts at the beginning of the chosen month or year. */
+export function takeFirst<T>(items: readonly T[], n: number): T[] {
+  return items.slice(0, n);
+}
+
 export function takeLast<T>(items: readonly T[], n: number): T[] {
   return n >= items.length ? [...items] : items.slice(items.length - n);
 }

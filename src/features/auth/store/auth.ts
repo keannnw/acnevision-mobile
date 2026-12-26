@@ -61,13 +61,17 @@ export const useAuth = create<AuthState>((set) => ({
       return me;
     }
     if (!supabase) throw authError('Supabase belum dikonfigurasi.', 'INTERNAL_ERROR');
+    // Drop any leftover local session first (expired/rotated refresh token from an earlier run). Clearing app data used to be
+    // the only way to get rid of it. Local scope only: no network call, other devices stay signed in.
+    await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) {
-      // Only a genuine credential failure may say "wrong password"; network/lock/server errors must not.
-      const wrongCredentials = error.status === 400 || /invalid login credentials|invalid_credentials/i.test(`${error.code ?? ''} ${error.message}`);
+      // Only a genuine credential failure may say "wrong password"; every other 4xx/5xx shows what Supabase really said.
+      const wrongCredentials = error.code === 'invalid_credentials' || /invalid login credentials/i.test(error.message);
       if (wrongCredentials) throw authError('Email atau password salah.');
-      if (/email not confirmed/i.test(error.message)) throw authError('Email belum dikonfirmasi. Cek kotak masuk emailmu.', 'EMAIL_NOT_CONFIRMED');
-      throw new ApiRequestError('NETWORK_ERROR', 'Tidak dapat masuk saat ini. Periksa koneksi lalu coba lagi.', 0);
+      if (error.code === 'email_not_confirmed' || /email not confirmed/i.test(error.message)) throw authError('Email belum dikonfirmasi. Cek kotak masuk emailmu.', 'EMAIL_NOT_CONFIRMED');
+      const reason = error.status ? `${error.message} (kode ${error.status}${error.code ? `, ${error.code}` : ''})` : 'Periksa koneksi lalu coba lagi.';
+      throw new ApiRequestError('NETWORK_ERROR', `Tidak dapat masuk saat ini. ${reason}`, error.status ?? 0);
     }
     try {
       const me = await api.getMe();
@@ -96,6 +100,11 @@ export const useAuth = create<AuthState>((set) => ({
       },
     });
     if (error) throw authError(error.message, 'VALIDATION_ERROR');
+    // With email confirmation on, Supabase answers an already-registered address with a fake user that has no identities
+    // (and sends no email) instead of an error. Without this check the form would say "check your inbox" for nothing.
+    if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+      throw authError('Email sudah terdaftar.', 'VALIDATION_ERROR');
+    }
     if (!data.session) return null; // email confirmation required
     const me = await api.getMe();
     set({ user: me });

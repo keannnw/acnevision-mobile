@@ -5,7 +5,7 @@ import { api } from '../../../../shared/lib/runtime';
 import { errMessage } from '../../../../shared/lib/errors';
 import { ErrorBox, Spinner } from '../../../../app/components/ui';
 import { useAdminRange } from './AdminLayout';
-import { formatPeriod, takeLast } from '../../lib/range';
+import { fillSeries, formatPeriod, takeFirst } from '../../lib/range';
 import { AXIS_TICK, CHART_MARGIN, GRID_STROKE } from '../../lib/chart';
 
 export function Kpi({ label, value }: { label: string; value: string | number }) {
@@ -30,14 +30,14 @@ export default function Dashboard() {
   if (error) return <ErrorBox message={error} />;
   if (!data) return <Spinner label="Memuat..." />;
   const t = data.totals;
-  const series = takeLast(data.series, limit);
+  const series = takeFirst(fillSeries(data.series, range, (period) => ({ period, guest_scans: 0, user_scans: 0, total_scans: 0, new_users: 0 })), limit);
   const tick = (p: string) => formatPeriod(p);
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl">Dashboard Tren Pemakaian</h1>
-        <p className="mt-1 text-sm">Periode {label} · menampilkan {series.length} data terakhir</p>
+        <p className="mt-1 text-sm">Periode {label} · menampilkan {series.length} data pertama</p>
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
         <Kpi label="Total Scan" value={t.scans} /><Kpi label="Scan Guest" value={t.guest_scans} /><Kpi label="Scan User" value={t.user_scans} />

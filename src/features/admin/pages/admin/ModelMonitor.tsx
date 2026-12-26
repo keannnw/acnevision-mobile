@@ -5,9 +5,11 @@ import { api } from '../../../../shared/lib/runtime';
 import { errMessage, pct } from '../../../../shared/lib/errors';
 import { ErrorBox, Spinner } from '../../../../app/components/ui';
 import { useAdminRange } from './AdminLayout';
-import { formatPeriod, takeLast } from '../../lib/range';
+import { formatPeriod, fillSeries, takeFirst } from '../../lib/range';
 import { AXIS_TICK, CHART_MARGIN, GRID_STROKE } from '../../lib/chart';
 import { Kpi } from './Dashboard';
+
+const ms = (v?: number) => (v == null ? '-' : `${Math.round(v)} ms`);
 
 export default function ModelMonitor() {
   const { range, limit, label } = useAdminRange();
@@ -27,7 +29,7 @@ export default function ModelMonitor() {
     const row = data.severity_distribution.find((d) => d.severity === severity);
     return { severity, label: SEVERITY_META[severity].label, fill: SEVERITY_META[severity].solid, scan_count: row?.scan_count ?? 0, avg_confidence: row?.avg_confidence ?? null, low_conf_rate: row?.low_conf_rate ?? null };
   });
-  const series = takeLast(data.series, limit);
+  const series = takeFirst(fillSeries(data.series, range, (period) => ({ period, avg_detection_ms: null, avg_classification_ms: null, avg_total_ms: null, error_rate: null, low_confidence_rate: null, avg_confidence: null } as unknown as ModelStats['series'][number])), limit);
   const tick = (p: string) => formatPeriod(p);
   const noData = s.requests === 0;
   const f1 = m.classification.metrics?.macro_f1, acc = m.classification.metrics?.accuracy;
@@ -36,7 +38,7 @@ export default function ModelMonitor() {
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl">Monitoring Model</h1>
-        <p className="mt-1 text-sm">Periode {label} · menampilkan {series.length} data terakhir</p>
+        <p className="mt-1 text-sm">Periode {label} · menampilkan {series.length} data pertama</p>
       </div>
       {noData && (
         <div role="status" className="rounded-card border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
@@ -58,6 +60,25 @@ export default function ModelMonitor() {
         <Kpi label="Rata-rata latency" value={`${Math.round(s.avg_total_ms)} ms`} /><Kpi label="p95 latency" value={`${Math.round(s.p95_total_ms)} ms`} />
         <Kpi label="Error rate" value={pct(s.error_rate, 1)} /><Kpi label="No-lesion rate" value={pct(s.no_lesion_rate, 1)} /><Kpi label="Low-confidence rate" value={pct(s.low_confidence_rate, 1)} />
       </div>
+
+      <section className="card space-y-4">
+        <h3>Cara membaca latency</h3>
+        <dl className="grid gap-3 text-sm md:grid-cols-2">
+          <div><dt className="font-semibold text-ink-900">Rata-rata latency</dt><dd>Waktu proses tipikal satu scan (jumlah seluruh waktu dibagi jumlah scan). Satu scan yang sangat lambat ikut menaikkan angka ini sedikit.</dd></div>
+          <div><dt className="font-semibold text-ink-900">p95 latency</dt><dd>95% scan selesai lebih cepat dari angka ini, jadi hanya 5% yang lebih lambat. Menunjukkan kasus lambat yang dirasakan pengguna. Selisih besar dengan rata-rata berarti ada scan yang jauh lebih lambat dari biasanya.</dd></div>
+        </dl>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead><tr className="text-xs text-ink-600"><th className="py-2 pr-3 font-semibold">Tahap</th><th className="py-2 pr-3 font-semibold">Rata-rata</th><th className="py-2 pr-3 font-semibold">p95</th><th className="py-2 font-semibold">Dijalankan</th></tr></thead>
+            <tbody>
+              <tr><td className="py-2 pr-3">Deteksi (mencari jerawat)</td><td className="pr-3">{ms(s.avg_detection_ms)}</td><td className="pr-3">{ms(s.p95_detection_ms)}</td><td>{s.detection_inferences ?? '-'} scan</td></tr>
+              <tr><td className="py-2 pr-3">Klasifikasi (tingkat keparahan)</td><td className="pr-3">{ms(s.avg_classification_ms)}</td><td className="pr-3">{ms(s.p95_classification_ms)}</td><td>{s.classification_inferences ?? '-'} scan</td></tr>
+              <tr className="font-semibold text-ink-900"><td className="py-2 pr-3">Total</td><td className="pr-3">{ms(s.avg_total_ms)}</td><td className="pr-3">{ms(s.p95_total_ms)}</td><td>{s.requests} scan</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p className="text-xs text-ink-600">Klasifikasi hanya berjalan jika deteksi menemukan jerawat, jadi jumlahnya bisa lebih sedikit dari deteksi.</p>
+      </section>
 
       <section className="card"><h3 className="mb-3">Latency per periode (ms)</h3>
         <div className="h-72"><ResponsiveContainer><LineChart data={series} margin={CHART_MARGIN}>

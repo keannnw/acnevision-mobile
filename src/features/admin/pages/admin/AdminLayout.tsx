@@ -25,7 +25,7 @@ export default function AdminLayout() {
   const today = useMemo(() => new Date(), []);
   const [year, setYear] = useState(today.getFullYear());
   const [month, setMonth] = useState<number | null>(today.getMonth() + 1);
-  const [limit, setLimit] = useState<Limit>(30);
+  const [limit, setLimit] = useState<Limit>(50);
   const range = useMemo<DateRange>(() => buildRange(year, month, today), [year, month, today]);
   const label = rangeLabel(year, month);
   const maxMonth = lastSelectableMonth(year, today);
