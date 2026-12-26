@@ -166,6 +166,9 @@ export interface ModelStats {
   };
   summary: {
     requests: number; avg_total_ms: number; p95_total_ms: number;
+    /** Per stage; the classifier only runs when lesions are found, so its count can be lower than `requests`. */
+    avg_detection_ms?: number; p95_detection_ms?: number; avg_classification_ms?: number; p95_classification_ms?: number;
+    detection_inferences?: number; classification_inferences?: number;
     error_rate: number; no_lesion_rate: number; low_confidence_rate: number;
   };
   severity_distribution: { severity: Severity; scan_count: number; avg_confidence: number; low_conf_rate: number }[];

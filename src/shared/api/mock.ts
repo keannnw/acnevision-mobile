@@ -517,7 +517,7 @@ export function createMockBackend(): { api: AcneApi; auth: MockAuth } {
           // Placeholder numbers so the metric row can be seen in demo mode. They describe no real model.
           classification: { ...MOCK_MODEL_INFO.classification, metrics: { macro_f1: 0.78, accuracy: 0.8 } },
         },
-        summary: { requests: 1520, avg_total_ms: 540, p95_total_ms: 1100, error_rate: 0.004, no_lesion_rate: 0.12, low_confidence_rate: 0.07 },
+        summary: { requests: 1520, avg_total_ms: 540, p95_total_ms: 1100, avg_detection_ms: 190, p95_detection_ms: 380, avg_classification_ms: 250, p95_classification_ms: 520, detection_inferences: 1520, classification_inferences: 1338, error_rate: 0.004, no_lesion_rate: 0.12, low_confidence_rate: 0.07 },
         severity_distribution: SEVERITY_ORDER.map((severity, i) => ({ severity, scan_count: [610, 540, 260, 50][i], avg_confidence: [0.86, 0.8, 0.77, 0.7][i], low_conf_rate: [0.04, 0.07, 0.1, 0.18][i] })),
         series: s,
       };
