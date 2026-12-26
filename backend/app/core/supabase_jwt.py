@@ -108,8 +108,10 @@ def verify_supabase_jwt(
             audience=settings.SUPABASE_JWT_AUDIENCE,
             issuer=issuer,
             options={"require": ["exp", "sub", "iss", "aud"]},
+            leeway=settings.JWT_CLOCK_SKEW_LEEWAY_S,
         )
     except jwt.ExpiredSignatureError:
+        logger.warning("JWT ditolak: token kedaluwarsa.")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={
@@ -120,7 +122,8 @@ def verify_supabase_jwt(
             },
             headers={"WWW-Authenticate": "Bearer"},
         )
-    except jwt.PyJWKClientError:
+    except jwt.PyJWKClientError as exc:
+        logger.warning("JWT ditolak: gagal mencari kunci penandatangan (%s).", type(exc).__name__)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={
@@ -131,7 +134,9 @@ def verify_supabase_jwt(
             },
             headers={"WWW-Authenticate": "Bearer"},
         )
-    except jwt.InvalidTokenError:
+    except jwt.InvalidTokenError as exc:
+        # Only the exception class is logged, never the token. ImmatureSignatureError here means a clock difference.
+        logger.warning("JWT ditolak: %s.", type(exc).__name__)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={

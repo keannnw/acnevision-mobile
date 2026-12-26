@@ -518,3 +518,48 @@ def test_login_endpoint_is_not_exposed_by_backend():
         json={"email": "test@example.com", "password": "wrong-password"},
     )
     assert response.status_code == 404
+
+
+def _es256_token_issued_at(private_key, issued_at):
+    return jwt.encode(
+        {
+            "sub": TEST_USER_ID,
+            "aud": "authenticated",
+            "iss": "https://project.example/auth/v1",
+            "exp": int((issued_at + timedelta(minutes=30)).timestamp()),
+            "iat": int(issued_at.timestamp()),
+        },
+        private_key,
+        algorithm="ES256",
+        headers={"kid": "supabase-test-key"},
+    )
+
+
+def _use_jwks_key(monkeypatch, private_key):
+    jwks_client = SimpleNamespace(
+        get_signing_key_from_jwt=lambda token: SimpleNamespace(key=private_key.public_key())
+    )
+    monkeypatch.setattr("app.core.supabase_jwt.jwt.PyJWKClient", lambda url, timeout: jwks_client)
+    monkeypatch.setattr(user_repository, "get_by_id", lambda user_id: profile(user_id))
+    monkeypatch.setattr(user_repository, "mark_seen", lambda user_id: None)
+
+
+def test_token_issued_a_few_seconds_ahead_of_server_clock_is_accepted(monkeypatch, supabase_settings):
+    """Supabase stamps iat with its own clock; a laptop clock ~2s behind must not 401 a brand-new login."""
+    private_key = ec.generate_private_key(ec.SECP256R1())
+    _use_jwks_key(monkeypatch, private_key)
+    token_from_the_future = _es256_token_issued_at(private_key, datetime.now(timezone.utc) + timedelta(seconds=5))
+
+    response = client.get("/api/v1/me", headers={"Authorization": f"Bearer {token_from_the_future}"})
+
+    assert response.status_code == 200
+
+
+def test_token_issued_far_in_the_future_is_still_rejected(monkeypatch, supabase_settings):
+    private_key = ec.generate_private_key(ec.SECP256R1())
+    _use_jwks_key(monkeypatch, private_key)
+    bogus = _es256_token_issued_at(private_key, datetime.now(timezone.utc) + timedelta(hours=1))
+
+    response = client.get("/api/v1/me", headers={"Authorization": f"Bearer {bogus}"})
+
+    assert response.status_code == 401
